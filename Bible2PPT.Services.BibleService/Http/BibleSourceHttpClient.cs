@@ -10,11 +10,21 @@ public static class BibleSourceHttpClient
     /// <summary>한 성경 소스에 보내는 요청 사이의 최소 간격</summary>
     public static readonly TimeSpan MinRequestInterval = TimeSpan.FromMilliseconds(500);
 
-    public static HttpClient Create(string baseAddress) => new(CreateHandler())
+    /// <summary>
+    /// 응답 본문의 최대 크기 (압축을 푼 크기 기준)
+    /// </summary>
+    /// <remarks>
+    /// 가장 큰 응답(GOODTV 시편 119편)이 약 1MB이므로 여유를 크게 둔다.
+    /// 서버가 잘못되었거나 변조되어 끝없이 응답하거나 압축 폭탄을 보내도 메모리를 모두 쓰지 않도록 제한한다.
+    /// </remarks>
+    public const int MaxResponseContentSize = 32 * 1024 * 1024;
+
+    public static HttpClient Create(string baseAddress, HttpMessageHandler? handler = null) => new(handler ?? CreateHandler())
     {
         BaseAddress = new Uri(baseAddress),
         // 요청마다의 시간 제한은 RetryHandler가 처리하므로 재시도와 대기를 모두 포함한 전체 시간 제한만 둠
         Timeout = TimeSpan.FromMinutes(3),
+        MaxResponseContentBufferSize = MaxResponseContentSize,
         // GOODTV는 User-Agent 헤더가 없으면 403 Forbidden으로 응답함
         DefaultRequestHeaders = { { "User-Agent", "Bible2PPT" } },
     };
