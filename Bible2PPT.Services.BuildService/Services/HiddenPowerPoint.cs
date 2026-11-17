@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Microsoft.Office.Core;
 using Microsoft.Office.Interop.PowerPoint;
 
 namespace Bible2PPT.Services;
@@ -18,10 +19,39 @@ public class HiddenPowerPoint : IDisposable
     /// </summary>
     public bool HasQuit { get; private set; }
 
+    /// <summary>
+    /// 연결하기 전의 매크로 보안 설정 (바꾸지 못했으면 null)
+    /// </summary>
+    private readonly MsoAutomationSecurity? _previousAutomationSecurity;
+
     public HiddenPowerPoint()
     {
         Instance = new Application();
         _processId = GetProcessId(Instance);
+        _previousAutomationSecurity = DisableMacros(Instance);
+    }
+
+    /// <summary>
+    /// 프로그램으로 여는 파일(템플릿)의 매크로를 실행하지 않도록 한다.
+    /// </summary>
+    /// <remarks>
+    /// 자동화로 연 파일은 기본 설정(msoAutomationSecurityLow)이면 보안 경고 없이 매크로를 실행한다.
+    /// 템플릿은 .pptx라서 매크로를 담을 수 없지만, 다른 형식의 파일을 템플릿으로 지정한 경우를 대비해 막는다.
+    /// 이 설정은 프로그램으로 여는 파일에만 적용되고 저장되지 않는다.
+    /// </remarks>
+    private static MsoAutomationSecurity? DisableMacros(Application application)
+    {
+        try
+        {
+            var previous = application.AutomationSecurity;
+            application.AutomationSecurity = MsoAutomationSecurity.msoAutomationSecurityForceDisable;
+            return previous;
+        }
+        // 정책 등으로 바꿀 수 없으면 PPT 만들기는 계속함
+        catch (COMException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -68,6 +98,11 @@ public class HiddenPowerPoint : IDisposable
                 {
                     Instance.Quit();
                     HasQuit = true;
+                }
+                // 사용자가 쓰던 파워포인트에 연결했으면 매크로 보안 설정을 원래대로 되돌림
+                else if (_previousAutomationSecurity is MsoAutomationSecurity previous)
+                {
+                    Instance.AutomationSecurity = previous;
                 }
             }
             // 파워포인트가 이미 종료되었거나 연결이 끊겼으면 정리할 것이 없음
