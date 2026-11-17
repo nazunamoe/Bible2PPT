@@ -121,4 +121,35 @@ public class BibleIndexServiceTest : IDisposable
     {
         Parser.ParseVerseQueries(query).Single().BookKey.ShouldBe(key);
     }
+
+    [Theory]
+    // 한국어는 개역개정과 새번역의 약자가 다른 책이 있는데, 대표 정보가 없으므로 DB 기본 키 순서인 개역개정을 사용
+    [InlineData(BookKey.Ezra, "에스라", "스")]
+    [InlineData(BookKey.Esther, "에스더", "에")]
+    [InlineData(BookKey.Genesis, "창세기", "창")]
+    public void Lookup_Korean_PrefersFirstVersion(BookKey key, string name, string abbreviation)
+    {
+        Service.FindBookName(key, "ko").ShouldBe(name);
+        Service.GetBookAbbreviation(key, "ko").ShouldBe(abbreviation);
+    }
+
+    [Fact]
+    public void Lookup_BookWithoutInfo_Throws()
+    {
+        // 외경은 책 정보가 없음
+        Service.FindBookName(BookKey.Tobit, "ko").ShouldBeNull();
+        Should.Throw<InvalidOperationException>(() => Service.GetBookAbbreviation(BookKey.Tobit, "ko"));
+    }
+
+    [Fact]
+    public async Task Lookup_ConcurrentFirstUse_ReturnsSameResults()
+    {
+        // 여러 성경의 책 목록을 동시에 가져오므로 처음 사용할 때 동시에 호출해도 같은 결과여야 함
+        var keys = Enum.GetValues<BookKey>().Where(k => k is >= BookKey.Matthew and <= BookKey.Revelation).ToList();
+        var results = await Task.WhenAll(Enumerable.Range(0, 16).Select(_ => Task.Run(() =>
+            string.Join(",", keys.Select(k => $"{Service.FindBookName(k, "en")}/{Service.GetBookAbbreviation(k, "ko")}")))));
+
+        results.Distinct().Count().ShouldBe(1);
+        results[0].ShouldStartWith("Matthew/마,");
+    }
 }
