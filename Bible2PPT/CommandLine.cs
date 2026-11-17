@@ -99,10 +99,6 @@ namespace Bible2PPT
                 return ExitSuccess;
             }
 
-            // DB 파일 경로가 상대 경로이므로 다른 폴더에서 호출해도 프로그램 폴더의 DB를 사용하도록 맞춤
-            // (사용자가 입력한 경로는 Parse에서 이미 절대 경로로 바꿈)
-            Environment.CurrentDirectory = Path.GetDirectoryName(Application.ExecutablePath);
-
             // 파워포인트 COM 개체를 MTA 스레드에서 만들어서
             // 메시지 루프가 없는 STA 주 스레드로 호출이 마샬링되지 않게 함
             return Task.Run(() => RunAsync(options)).GetAwaiter().GetResult();

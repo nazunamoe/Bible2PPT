@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Configuration;
+using System.IO;
 using System.Text;
 using System.Windows.Forms;
 using Bible2PPT.PPT;
@@ -8,6 +9,7 @@ using Bible2PPT.Services.BibleIndexService;
 using Bible2PPT.Services.BibleService;
 using Bible2PPT.Services.BuildService;
 using Bible2PPT.Services.TemplateService;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualBasic.ApplicationServices;
@@ -51,12 +53,12 @@ namespace Bible2PPT
 
             services.AddTransient<SplashForm>();
             services.AddTransient<MainForm>();
-            services.AddBibleIndexService(options => options.UseSqlite("Data Source=bindex-v3.db"));
+            services.AddBibleIndexService(options => options.UseSqlite(ResolveSqliteConnectionString("Data Source=bindex-v3.db")));
             services.AddBibleService(
                 dbContextOptionsAction: options =>
-                    options.UseSqlite(ConfigurationManager.ConnectionStrings["BibleContext"].ConnectionString));
+                    options.UseSqlite(ResolveSqliteConnectionString(ConfigurationManager.ConnectionStrings["BibleContext"].ConnectionString)));
             services.AddBuildService(
-                dbContextOptionsAction: options => options.UseSqlite("Data Source=build-v3.db"),
+                dbContextOptionsAction: options => options.UseSqlite(ResolveSqliteConnectionString("Data Source=build-v3.db")),
                 interopInitializeErrorAction: interopInitializeErrorAction);
             services.AddTemplateService();
 
@@ -67,6 +69,29 @@ namespace Bible2PPT
             ServiceProvider.UseBuildService();
 
             return ServiceProvider;
+        }
+
+        /// <summary>
+        /// DB 파일의 상대 경로를 작업 폴더가 아닌 프로그램 폴더 기준의 절대 경로로 바꾼다.
+        /// </summary>
+        /// <remarks>
+        /// 바로 가기의 시작 위치나 다른 프로그램이 정한 작업 폴더로 실행하면
+        /// 그 폴더에 빈 DB를 새로 만들어서 캐시와 작업 기록을 찾지 못하고,
+        /// 쓰기 권한이 없는 폴더(예: C:\Windows\System32)이면 시작하지 못한다.
+        /// </remarks>
+        internal static string ResolveSqliteConnectionString(string connectionString)
+        {
+            var builder = new SqliteConnectionStringBuilder(connectionString);
+            var dataSource = builder.DataSource;
+            if (!string.IsNullOrEmpty(dataSource)
+                && dataSource != ":memory:"
+                && !dataSource.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
+                && builder.Mode != SqliteOpenMode.Memory
+                && !Path.IsPathRooted(dataSource))
+            {
+                builder.DataSource = Path.GetFullPath(Path.Combine(AppConfig.DatabaseWorkingDirectory, dataSource));
+            }
+            return builder.ToString();
         }
 
         class Startup : WindowsFormsApplicationBase
