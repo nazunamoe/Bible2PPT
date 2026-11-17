@@ -504,7 +504,7 @@ namespace Bible2PPT
             }
             else
             {
-                destination = $"{Path.GetTempFileName()}.pptx";
+                destination = Builder.CreateTemporaryOutputPath();
             }
 
             ExtractDefaultTemplate();

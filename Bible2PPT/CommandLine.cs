@@ -327,7 +327,7 @@ namespace Bible2PPT
                 Bibles = bibles,
                 CreatedAt = DateTime.Now,
                 SplitChaptersIntoFiles = options.SplitChaptersIntoFiles,
-                OutputDestination = options.Output ?? $"{Path.GetTempFileName()}.pptx",
+                OutputDestination = options.Output ?? Builder.CreateTemporaryOutputPath(),
                 QueryString = queryString,
                 Template = new Template
                 {

@@ -174,6 +174,16 @@ public class Builder : JobManager
         return output;
     }
 
+    /// <summary>
+    /// 저장할 곳을 정하지 않은 PPT를 만들 임시 폴더의 겹치지 않는 경로를 만든다.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Path.GetTempFileName"/>은 빈 .tmp 파일을 만들어서 PPT를 만들 때마다 임시 폴더에 남기고,
+    /// 임시 폴더에 tmp*.tmp 파일이 65,535개 쌓이면 예외가 발생해서 PPT를 만들 수 없다.
+    /// </remarks>
+    public static string CreateTemporaryOutputPath() =>
+        Path.Combine(Path.GetTempPath(), $"Bible2PPT-{Path.GetFileNameWithoutExtension(Path.GetRandomFileName())}.pptx");
+
     public new void Queue(Job job)
     {
         using (var db = _dbFactory.CreateDbContext())

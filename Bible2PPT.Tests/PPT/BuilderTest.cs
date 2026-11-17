@@ -38,5 +38,19 @@ namespace Bible2PPT.Tests.PPT
         {
             Assert.Equal(Path.Combine(@"C:\", "창세기", "001.pptx"), Builder.GetSplitOutputPath(@"C:\", "창세기", 1));
         }
+
+        [Fact]
+        public void CreateTemporaryOutputPath_DoesNotLeaveFiles()
+        {
+            var first = Builder.CreateTemporaryOutputPath();
+            var second = Builder.CreateTemporaryOutputPath();
+
+            Assert.Equal(Path.GetFullPath(Path.GetTempPath()), Path.GetDirectoryName(first) + Path.DirectorySeparatorChar);
+            Assert.Equal(".pptx", Path.GetExtension(first));
+            Assert.NotEqual(first, second);
+            // 경로만 만들고 빈 파일은 만들지 않음 (Path.GetTempFileName은 빈 .tmp 파일을 남김)
+            Assert.False(File.Exists(first));
+            Assert.False(File.Exists(Path.ChangeExtension(first, null)));
+        }
     }
 }
