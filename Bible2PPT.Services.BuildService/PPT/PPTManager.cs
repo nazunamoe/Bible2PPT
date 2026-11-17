@@ -109,11 +109,20 @@ public partial class PPTManager
 
         void ReplaceVerseTextAndProcessOverflow(TextRange textShape, int? index, string text)
         {
+            // 템플릿에 없는 치환자는 바꿀 내용이 없으므로 건너뜀
+            // (파워포인트 호출은 프로세스 간 통신이고 줄 수 계산은 텍스트 배치를 다시 하므로 느림)
+            var placeholder = $"[BODY{index}]";
+            var currentText = textShape.Text;
+            if (!currentText.Contains(placeholder))
+            {
+                return;
+            }
+
             // 치환자가 위치한 줄은 치환할 예정이므로 계산에 미포함하여 -1
             var lineCount = textShape.Lines().Count - 1;
 
             // 성경 구절을 PPT로 만들 때 몇 줄인지 계산할 수 있게 치환
-            var replacedText = textShape.Text.Replace($"[BODY{index}]", text);
+            var replacedText = currentText.Replace(placeholder, text);
             textShape.Text = replacedText;
 
             // 슬라이드 분할 기능을 사용하지 않으면 이대로 종료
