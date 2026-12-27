@@ -54,6 +54,11 @@ public record OverlayStyle
     public string BackgroundMode { get; init; } = "none";
 
     /// <summary>
+    /// 배경 이미지로 덮을 높이. 화면 아래쪽부터의 비율(%)이며 100이면 화면 전체
+    /// </summary>
+    public int BackgroundHeight { get; init; } = 30;
+
+    /// <summary>
     /// 절을 바꿀 때의 효과: none, fade, dissolve, up, left
     /// </summary>
     public string Transition { get; init; } = "fade";

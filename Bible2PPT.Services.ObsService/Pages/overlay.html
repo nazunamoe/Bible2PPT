@@ -6,7 +6,7 @@
 <style>
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
   #background {
-    position: absolute; inset: 0; background: center / cover no-repeat;
+    position: absolute; left: 0; right: 0; bottom: 0; background: center / cover no-repeat;
     opacity: 0; transition: opacity .35s ease;
   }
   #background.on { opacity: 1; }
@@ -51,10 +51,16 @@ function applyStyle(s) {
 }
 
 // 긴 구절이 화면을 덮지 않도록 화면 높이의 45%에 들어갈 때까지 글자를 줄임
+// 배경 이미지를 쓰면 이미지 밖으로 나가지 않게 함
 function fit(size) {
+  const { style, backgroundVersion } = state;
+  let max = innerHeight * .45;
+  if (backgroundVersion && style.backgroundMode !== 'none') {
+    max = Math.min(max, innerHeight * style.backgroundHeight / 100 - style.bottomMargin);
+  }
   const min = Math.max(16, size * .45);
   box.style.fontSize = size + 'px';
-  while (box.offsetHeight > innerHeight * .45 && size > min) {
+  while (box.offsetHeight > max && size > min) {
     size -= 2;
     box.style.fontSize = size + 'px';
   }
@@ -81,6 +87,7 @@ function updateBackground() {
   const { style, backgroundVersion: version } = state;
   if (version && version !== backgroundVersion) background.style.backgroundImage = `url("/background?v=${version}")`;
   backgroundVersion = version;
+  background.style.height = style.backgroundHeight + '%';
   const on = version && (style.backgroundMode === 'always' || (style.backgroundMode === 'verse' && state.visible && state.content));
   background.classList.toggle('on', !!on);
 }
