@@ -40,10 +40,25 @@ function el(tag, text, cls) {
   return e;
 }
 
+// 이전 버전 OBS의 브라우저는 획을 글자 뒤에 그리지 못해 글자가 얇아지므로 그림자를 둘러서 외곽선을 만듦
+// em 단위라 긴 구절의 글자가 줄어들면 외곽선도 함께 얇아짐
+function outline(width, color, fontSize) {
+  const shadows = [];
+  for (let r = width; r > 0; r -= 2) {
+    const count = Math.max(12, r * 6);
+    for (let i = 0; i < count; i++) {
+      const a = i / count * 2 * Math.PI;
+      shadows.push(`${(Math.cos(a) * r / fontSize).toFixed(4)}em ${(Math.sin(a) * r / fontSize).toFixed(4)}em 0 ${color}`);
+    }
+  }
+  return shadows.join(',') || 'none';
+}
+
 function applyStyle(s) {
   const n = parseInt(s.boxColor.slice(1), 16);
   box.style.fontFamily = JSON.stringify(s.fontFamily) + ', "Malgun Gothic", "Noto Sans KR", sans-serif';
   box.style.color = s.textColor;
+  box.style.textShadow = outline(s.outlineWidth, s.outlineColor, s.fontSize);
   box.style.textAlign = s.align;
   box.style.bottom = s.bottomMargin + 'px';
   box.style.backgroundColor = `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${s.boxOpacity / 100})`;

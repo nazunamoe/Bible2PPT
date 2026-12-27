@@ -42,6 +42,13 @@ public record OverlayStyle
     public int FontSize { get; init; } = 48;
     public string TextColor { get; init; } = "#ffffff";
     public string ReferenceColor { get; init; } = "#ffd873";
+    public string OutlineColor { get; init; } = "#000000";
+
+    /// <summary>
+    /// 글자 외곽선 두께(px). 0이면 외곽선 없음
+    /// </summary>
+    public int OutlineWidth { get; init; }
+
     public string BoxColor { get; init; } = "#000000";
     public int BoxOpacity { get; init; } = 65;
     public string Align { get; init; } = "center";
