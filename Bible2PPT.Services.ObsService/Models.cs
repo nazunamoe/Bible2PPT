@@ -47,6 +47,22 @@ public record OverlayStyle
     public string Align { get; init; } = "center";
     public int BottomMargin { get; init; } = 60;
     public bool ShowBibleName { get; init; }
+
+    /// <summary>
+    /// 배경 이미지 표시: none(끔), verse(자막이 나올 때만), always(항상)
+    /// </summary>
+    public string BackgroundMode { get; init; } = "none";
+
+    /// <summary>
+    /// 절을 바꿀 때의 효과: none, fade, dissolve, up, left
+    /// </summary>
+    public string Transition { get; init; } = "fade";
+
+    /// <summary>
+    /// 절을 바꿀 때의 효과 시간 (밀리초)
+    /// </summary>
+    public int TransitionTime { get; init; } = 350;
 }
 
-public record OverlayState(bool Visible, OverlayContent? Content, OverlayStyle Style);
+/// <param name="BackgroundVersion">배경 이미지를 바꾸면 달라지는 값. 이미지가 없으면 0</param>
+public record OverlayState(bool Visible, OverlayContent? Content, OverlayStyle Style, long BackgroundVersion);

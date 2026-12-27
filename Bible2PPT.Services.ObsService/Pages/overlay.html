@@ -5,6 +5,11 @@
 <title>성경 자막</title>
 <style>
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  #background {
+    position: absolute; inset: 0; background: center / cover no-repeat;
+    opacity: 0; transition: opacity .35s ease;
+  }
+  #background.on { opacity: 1; }
   #box {
     position: absolute; left: 5vw; right: 5vw; box-sizing: border-box;
     padding: .6em .9em .7em; border-radius: .25em;
@@ -19,13 +24,14 @@
 </style>
 </head>
 <body>
+<div id="background"></div>
 <div id="box"><div id="reference"></div><div id="blocks"></div></div>
 <script>
 const box = document.getElementById('box');
 const reference = document.getElementById('reference');
 const blocks = document.getElementById('blocks');
-const FADE = 350;
-let shown = '', timer = 0, state = null;
+const background = document.getElementById('background');
+let shown = '', state = null, animations = [], ghost = null, backgroundVersion = 0;
 
 function el(tag, text, cls) {
   const e = document.createElement(tag);
@@ -71,23 +77,66 @@ function render() {
   fit(style.fontSize);
 }
 
+function updateBackground() {
+  const { style, backgroundVersion: version } = state;
+  if (version && version !== backgroundVersion) background.style.backgroundImage = `url("/background?v=${version}")`;
+  backgroundVersion = version;
+  const on = version && (style.backgroundMode === 'always' || (style.backgroundMode === 'verse' && state.visible && state.content));
+  background.classList.toggle('on', !!on);
+}
+
+function stopTransition() {
+  animations.forEach(a => a.cancel());
+  animations = [];
+  ghost?.remove();
+  ghost = null;
+}
+
+// [나가는 화면, 들어오는 화면]
+const EFFECTS = {
+  fade: [[{ opacity: 1 }, { opacity: 0 }], [{ opacity: 0 }, { opacity: 1 }]],
+  dissolve: [[{ opacity: 1 }, { opacity: 0 }], [{ opacity: 0 }, { opacity: 1 }]],
+  up: [[{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-60px)' }],
+       [{ opacity: 0, transform: 'translateY(60px)' }, { opacity: 1, transform: 'none' }]],
+  left: [[{ transform: 'none' }, { transform: 'translateX(-100vw)' }],
+         [{ transform: 'translateX(100vw)' }, { transform: 'none' }]],
+};
+
+// 이전 화면의 복사본을 내보내면서 새 구절을 들여옴
+function change() {
+  const effect = EFFECTS[state.style.transition];
+  if (!effect) { render(); return; }
+  const duration = state.style.transitionTime;
+  ghost = box.cloneNode(true);
+  box.before(ghost);
+  render();
+  // 페이드는 이전 구절이 사라진 뒤에 새 구절을 표시
+  const delay = state.style.transition === 'fade' ? duration : 0;
+  const out = ghost.animate(effect[0], { duration, easing: 'ease', fill: 'forwards' });
+  animations = [out, box.animate(effect[1], { duration, delay, easing: 'ease', fill: 'backwards' })];
+  const leaving = ghost;
+  out.onfinish = () => leaving.remove();
+}
+
 function update(next) {
   state = next;
-  clearTimeout(timer);
+  updateBackground();
   if (!next.visible || !next.content) {
+    stopTransition();
     box.classList.remove('on');
     shown = '';
     return;
   }
   const key = JSON.stringify(next.content);
-  const show = () => { render(); shown = key; box.classList.add('on'); };
-  // 다른 구절로 바꿀 때는 사라진 뒤에 새 구절을 표시
-  if (box.classList.contains('on') && shown !== key) {
-    box.classList.remove('on');
-    timer = setTimeout(show, FADE);
+  if (shown && shown !== key) {
+    // 빠르게 넘기면 진행 중인 효과를 끝내고 새로 시작
+    stopTransition();
+    change();
   } else {
-    show();
+    render();
   }
+  shown = key;
+  box.classList.add('on');
 }
 
 new EventSource('/api/events').onmessage = e => update(JSON.parse(e.data));

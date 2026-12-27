@@ -14,6 +14,7 @@ public sealed class ObsOverlayServer : IDisposable
     public const int DefaultPort = 4316;
 
     private const int MaxBodyLength = 256 * 1024;
+    private const int MaxBackgroundLength = 20 * 1024 * 1024;
     private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(15);
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -23,6 +24,7 @@ public sealed class ObsOverlayServer : IDisposable
 
     private readonly VerseLookupService _lookup;
     private readonly string _stylePath;
+    private readonly string _backgroundPath;
     private readonly object _gate = new();
     private readonly HashSet<Channel<string>> _subscribers = new();
     private CancellationTokenSource _stop = new();
@@ -34,7 +36,8 @@ public sealed class ObsOverlayServer : IDisposable
     {
         _lookup = lookup;
         _stylePath = stylePath;
-        _state = new OverlayState(false, null, LoadStyle());
+        _backgroundPath = Path.ChangeExtension(stylePath, ".background");
+        _state = new OverlayState(false, null, LoadStyle(), GetBackgroundVersion());
     }
 
     public int Port { get; private set; } = DefaultPort;
@@ -172,6 +175,23 @@ public sealed class ObsOverlayServer : IDisposable
                 SaveStyle(style);
                 await WriteJsonAsync(context, 200, new { }).ConfigureAwait(false);
                 break;
+            case ("GET", "/background"):
+                await WriteBackgroundAsync(context).ConfigureAwait(false);
+                break;
+            case ("POST", "/api/background"):
+                if (await SaveBackgroundAsync(request, stop).ConfigureAwait(false) is string error)
+                {
+                    await WriteErrorAsync(context, 400, error).ConfigureAwait(false);
+                    break;
+                }
+                Update(state => state with { BackgroundVersion = GetBackgroundVersion() });
+                await WriteJsonAsync(context, 200, new { }).ConfigureAwait(false);
+                break;
+            case ("POST", "/api/background/clear"):
+                File.Delete(_backgroundPath);
+                Update(state => state with { BackgroundVersion = 0 });
+                await WriteJsonAsync(context, 200, new { }).ConfigureAwait(false);
+                break;
             default:
                 await WriteErrorAsync(context, 404, "없는 주소입니다.").ConfigureAwait(false);
                 break;
@@ -306,6 +326,73 @@ public sealed class ObsOverlayServer : IDisposable
         response.ContentLength64 = body.Length;
         await response.OutputStream.WriteAsync(body).ConfigureAwait(false);
         response.Close();
+    }
+
+    private long GetBackgroundVersion() =>
+        File.Exists(_backgroundPath) ? new DateTimeOffset(File.GetLastWriteTimeUtc(_backgroundPath)).ToUnixTimeMilliseconds() : 0;
+
+    /// <returns>저장하지 못했으면 사용자에게 보여줄 오류</returns>
+    private async Task<string?> SaveBackgroundAsync(HttpListenerRequest request, CancellationToken stop)
+    {
+        if (request.ContentLength64 is < 1 or > MaxBackgroundLength)
+        {
+            return $"{MaxBackgroundLength / 1024 / 1024}MB 이하의 이미지를 고르세요.";
+        }
+
+        var body = new byte[request.ContentLength64];
+        await request.InputStream.ReadExactlyAsync(body, stop).ConfigureAwait(false);
+        if (GetImageType(body) is null)
+        {
+            return "PNG, JPG, WebP, GIF 이미지만 사용할 수 있습니다.";
+        }
+
+        // 저장하다가 실패해도 이전 이미지가 손상되지 않도록 다 쓴 뒤에 바꿈
+        var temporaryPath = $"{_backgroundPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await File.WriteAllBytesAsync(temporaryPath, body, stop).ConfigureAwait(false);
+            File.Move(temporaryPath, _backgroundPath, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporaryPath);
+        }
+        return null;
+    }
+
+    private async Task WriteBackgroundAsync(HttpListenerContext context)
+    {
+        if (!File.Exists(_backgroundPath))
+        {
+            await WriteErrorAsync(context, 404, "배경 이미지가 없습니다.").ConfigureAwait(false);
+            return;
+        }
+        var body = await File.ReadAllBytesAsync(_backgroundPath).ConfigureAwait(false);
+        await WriteAsync(context, 200, GetImageType(body) ?? "application/octet-stream", body).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 확장자와 내용이 다른 파일도 있으므로 파일 내용으로 이미지 형식을 확인한다.
+    /// </summary>
+    private static string? GetImageType(ReadOnlySpan<byte> body)
+    {
+        if (body.StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47 }))
+        {
+            return "image/png";
+        }
+        if (body.StartsWith(new byte[] { 0xFF, 0xD8, 0xFF }))
+        {
+            return "image/jpeg";
+        }
+        if (body.StartsWith("GIF8"u8))
+        {
+            return "image/gif";
+        }
+        if (body.Length > 12 && body.StartsWith("RIFF"u8) && body[8..].StartsWith("WEBP"u8))
+        {
+            return "image/webp";
+        }
+        return null;
     }
 
     private OverlayStyle LoadStyle()
