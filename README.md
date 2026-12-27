@@ -86,6 +86,20 @@
 * **장별로 PPT 나누기**: `책 이름/장 번호.pptx`의 구조로 장별로 PPT를 만들어 저장합니다.
 
 
+## OBS 방송 자막으로 띄우기
+
+PPT를 만들지 않고 성경 구절을 OBS 방송 화면 아래에 자막으로 띄울 수 있습니다.
+
+1. **설정 → OBS 자막**을 누르거나 `Bible2PPT.exe --obs`로 실행합니다. `--obs`는 파워포인트를 실행하지 않습니다.
+2. OBS의 **독 → 사용자 지정 브라우저 독**에 `http://localhost:4316/dock`을 추가합니다. (조작 화면)
+3. OBS 장면에 **브라우저** 소스를 추가하고 주소 `http://localhost:4316/overlay`, 크기를 캔버스 크기(예: 1920×1080)로 설정합니다. (자막 화면)
+4. 독에서 `요 3:16-18` 또는 `요한복음 3장 16절`처럼 찾고, 절을 클릭하면 자막이 나옵니다.
+
+* <kbd>Enter</kbd> 찾기, 한 번 더 누르면 띄우기 / <kbd>PageUp</kbd> <kbd>PageDown</kbd> 이전, 다음 / <kbd>Esc</kbd> 숨기기 (독에 포커스가 있을 때)
+* 방송하는 동안 **OBS 자막** 창을 켜 두어야 합니다.
+* 한번 찾은 장은 캐시에 저장되므로 예배 전에 미리 찾아 두면 인터넷 연결이 끊겨도 띄울 수 있습니다.
+
+
 ## 명령줄로 사용하기
 
 `Bible2PPT.exe` 뒤에 **성경 구절**을 입력하면 화면 없이 PPT를 만듭니다.
@@ -156,6 +170,13 @@ Bible2PPT.exe 시23 -b 개역개정 -b NIV --open
 | `publish\Bible2PPT-<버전>-<런타임>.zip` | 배포용 압축 파일 |
 
 실행 파일에는 .NET 런타임이 포함되어 있어 [실행 요구 사항](#실행-요구-사항)만 만족하면 설치 없이 바로 사용할 수 있습니다.
+
+
+### GitHub Actions로 빌드하기
+
+브랜치에 푸시하면 [Build 워크플로](.github/workflows/build.yml)가 PowerPoint 없이 빌드합니다.
+저장소의 **Actions** 탭에서 실행 결과를 열고 **Artifacts**의 `Bible2PPT-win-x64`를 내려받으세요.
+PowerPoint가 없는 PC에서 직접 빌드할 때도 `-p:UseOfficeInteropPackage=true`를 붙이면 됩니다.
 
 
 ## 실행 요구 사항

@@ -7,6 +7,7 @@ using Bible2PPT.Services;
 using Bible2PPT.Services.BibleIndexService;
 using Bible2PPT.Services.BibleService;
 using Bible2PPT.Services.BuildService;
+using Bible2PPT.Services.ObsService;
 using Bible2PPT.Services.TemplateService;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,8 +22,11 @@ namespace Bible2PPT
         [STAThread]
         static int Main(string[] args)
         {
+            // OBS 자막 창만 띄움 (파워포인트를 실행하지 않음)
+            var obsOnly = args.Length == 1 && args[0] == "--obs";
+
             // 인자가 있으면 화면 없이 명령줄로 PPT를 만듦
-            if (args.Length > 0)
+            if (args.Length > 0 && !obsOnly)
             {
                 return CommandLine.Run(args);
             }
@@ -33,6 +37,11 @@ namespace Bible2PPT
             Application.SetDefaultFont(System.Drawing.SystemFonts.MessageBoxFont ?? new System.Drawing.Font("Malgun Gothic", 9));
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            if (obsOnly)
+            {
+                // DB 파일 경로가 상대 경로이므로 다른 폴더에서 실행해도 프로그램 폴더의 DB를 사용하도록 맞춤
+                Environment.CurrentDirectory = AppConfig.DatabaseWorkingDirectory;
+            }
             ConfigureServices(ex =>
             {
                 MessageBox.Show(
@@ -41,6 +50,11 @@ namespace Bible2PPT
                 // TODO: GitHub로 오류 포스팅하도록 안내하기 (전역 예외 처리기 사용)
                 Environment.Exit(0);
             });
+            if (obsOnly)
+            {
+                Application.Run(ServiceProvider.GetRequiredService<ObsForm>());
+                return 0;
+            }
             new Startup().Run(args);
             return 0;
         }
@@ -51,6 +65,8 @@ namespace Bible2PPT
 
             services.AddTransient<SplashForm>();
             services.AddTransient<MainForm>();
+            services.AddTransient<ObsForm>();
+            services.AddTransient<Func<ObsForm>>(provider => provider.GetRequiredService<ObsForm>);
             services.AddBibleIndexService(options => options.UseSqlite("Data Source=bindex-v3.db"));
             services.AddBibleService(
                 dbContextOptionsAction: options =>
@@ -59,6 +75,7 @@ namespace Bible2PPT
                 dbContextOptionsAction: options => options.UseSqlite("Data Source=build-v3.db"),
                 interopInitializeErrorAction: interopInitializeErrorAction);
             services.AddTemplateService();
+            services.AddObsService(AppConfig.ObsStylePath);
 
             ServiceProvider = services.BuildServiceProvider();
 

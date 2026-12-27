@@ -109,6 +109,7 @@
             this.settingsMultiPanelPage = new Bible2PPT.Controls.MultiPanelPage();
             this.updateButton = new System.Windows.Forms.Button();
             this.cleanCacheButton = new System.Windows.Forms.Button();
+            this.obsButton = new System.Windows.Forms.Button();
             this.settingsNavButton = new FontAwesome.Sharp.IconButton();
             this.toolTip = new System.Windows.Forms.ToolTip(this.components);
             mainTableLayoutPanel = new System.Windows.Forms.TableLayoutPanel();
@@ -1264,6 +1265,7 @@
             // 
             // settingsMultiPanelPage
             // 
+            this.settingsMultiPanelPage.Controls.Add(this.obsButton);
             this.settingsMultiPanelPage.Controls.Add(this.updateButton);
             this.settingsMultiPanelPage.Controls.Add(this.cleanCacheButton);
             this.settingsMultiPanelPage.Dock = System.Windows.Forms.DockStyle.Fill;
@@ -1272,6 +1274,16 @@
             this.settingsMultiPanelPage.Size = new System.Drawing.Size(461, 312);
             this.settingsMultiPanelPage.TabIndex = 0;
             this.settingsMultiPanelPage.Text = "설정";
+            // 
+            // obsButton
+            // 
+            this.obsButton.Location = new System.Drawing.Point(25, 121);
+            this.obsButton.Name = "obsButton";
+            this.obsButton.Size = new System.Drawing.Size(102, 35);
+            this.obsButton.TabIndex = 5;
+            this.obsButton.Text = "OBS 자막";
+            this.obsButton.UseVisualStyleBackColor = true;
+            this.obsButton.Click += new System.EventHandler(this.ObsButton_Click);
             // 
             // updateButton
             // 
@@ -1426,6 +1438,7 @@
         private System.Windows.Forms.DataGridViewTextBoxColumn biblesBibleDataGridViewColumn;
         private System.Windows.Forms.Button updateButton;
         private System.Windows.Forms.Button cleanCacheButton;
+        private System.Windows.Forms.Button obsButton;
         private System.Windows.Forms.DataGridView historyDataGridView;
         private System.Windows.Forms.Button historyOpenResultButton;
         private System.Windows.Forms.Button historyLoadButton;

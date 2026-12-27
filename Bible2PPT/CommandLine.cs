@@ -40,6 +40,7 @@ namespace Bible2PPT
 
         private const string Usage = @"사용법: Bible2PPT.exe <성경 구절...> [옵션]
        Bible2PPT.exe --list-bibles
+       Bible2PPT.exe --obs
 
 성경 구절은 프로그램의 구절 입력 칸과 같은 형식입니다. 예) 요3:16 롬8:28-39
 
@@ -53,6 +54,7 @@ namespace Bible2PPT
   -s, --split            장별로 PPT 나누기 (--output 필수)
       --open             완료 후 PPT 열기 (--output을 생략하면 항상 엶)
       --list-bibles      사용할 수 있는 성경의 ID와 이름 출력
+      --obs              OBS 자막 창 열기 (단독으로 사용)
   -h, --help             도움말 출력
 
 종료 코드: 0 성공, 1 잘못된 인자, 2 PPT 만들기 실패, 3 파워포인트 초기화 실패";

@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>성경 자막 조작</title>
+<style>
+  :root { color-scheme: dark; --bg: #1d1f26; --panel: #2a2d37; --line: #3c404d; --text: #eceef3; --dim: #a3a8b8; --accent: #4d7cfe; --live: #e5484d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 14px/1.45 "Malgun Gothic", "Noto Sans KR", sans-serif; }
+  header, footer { padding: 8px; display: grid; gap: 6px; }
+  footer { border-top: 1px solid var(--line); }
+  .row { display: flex; gap: 6px; align-items: center; min-width: 0; }
+  input, select, button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; min-width: 0; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #query { flex: 1; font-size: 16px; }
+  select { flex: 1; }
+  button { cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--dim); }
+  button:disabled { opacity: .45; cursor: default; }
+  .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #message { padding: 0 10px 6px; color: #ffb4a8; }
+  #message:empty { display: none; }
+  #list { flex: 1; overflow-y: auto; padding: 0 8px 8px; }
+  #list h2 { font-size: 13px; margin: 10px 2px 4px; color: var(--dim); }
+  .verse { display: block; width: 100%; text-align: left; white-space: normal; background: none; border-color: transparent; padding: 5px 8px; }
+  .verse b { color: var(--dim); margin-right: 6px; }
+  .verse.selected { background: var(--panel); }
+  .verse.cursor { border-color: var(--accent); }
+  .verse.live { border-color: var(--live); background: #45232a; }
+  .verse small { display: block; color: var(--dim); }
+  .hint { color: var(--dim); padding: 8px; }
+  #status { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
+  #status.live { color: #ff8b8f; font-weight: 700; }
+  #show { flex: 2; } #hide { flex: 1; }
+  details summary { cursor: pointer; color: var(--dim); }
+  .settings { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; padding-top: 6px; }
+  .settings input[type=color] { padding: 2px; height: 30px; width: 100%; }
+  .settings input[type=checkbox] { justify-self: start; width: 18px; height: 18px; }
+</style>
+</head>
+<body>
+<header>
+  <form class="row" id="search">
+    <input id="query" placeholder="요 3:16-18" aria-label="성경 구절" autocomplete="off" spellcheck="false">
+    <button>찾기</button>
+  </form>
+  <div class="row">
+    <select id="bible1" aria-label="성경"><option value="">성경 목록 불러오는 중…</option></select>
+    <select id="bible2" aria-label="함께 띄울 성경"><option value="">함께 띄울 성경 없음</option></select>
+  </div>
+</header>
+<div id="message" role="alert"></div>
+<div id="list"><p class="hint">구절을 찾은 뒤 절을 클릭하면 방송 화면에 바로 나옵니다.<br>찾은 뒤 Enter를 한 번 더 누르면 첫 절을 띄웁니다.</p></div>
+<footer>
+  <div class="row">
+    <span id="status">꺼짐</span>
+    <label for="group">한 화면</label>
+    <select id="group" style="flex:none"><option value="1">1절</option><option value="2">2절</option><option value="3">3절</option><option value="4">4절</option></select>
+  </div>
+  <div class="row">
+    <button id="prev" aria-label="이전 구절" disabled>◀ 이전</button>
+    <button id="show" class="primary" disabled>띄우기</button>
+    <button id="hide">숨기기</button>
+    <button id="next" aria-label="다음 구절" disabled>다음 ▶</button>
+  </div>
+  <details>
+    <summary>자막 모양</summary>
+    <div class="settings" id="settings">
+      <label for="fontFamily">글꼴 이름</label><input id="fontFamily">
+      <label for="fontSize">글자 크기</label><input id="fontSize" type="number" min="16" max="160">
+      <label for="textColor">글자 색</label><input id="textColor" type="color">
+      <label for="referenceColor">장절 색</label><input id="referenceColor" type="color">
+      <label for="boxColor">배경 색</label><input id="boxColor" type="color">
+      <label for="boxOpacity">배경 진하기</label><input id="boxOpacity" type="range" min="0" max="100">
+      <label for="align">정렬</label><select id="align"><option value="left">왼쪽</option><option value="center">가운데</option></select>
+      <label for="bottomMargin">아래 여백</label><input id="bottomMargin" type="number" min="0" max="800">
+      <label for="showBibleName">번역본 이름</label><input id="showBibleName" type="checkbox">
+    </div>
+  </details>
+</footer>
+<script>
+const $ = id => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { } },
+};
+let verses = [];     // 화면 순서대로 펼친 절 목록
+let bibleNames = [];
+let cursor = 0;      // 다음에 띄울 첫 절
+let liveIndexes = [];
+let lastSearch = '';
+let searchId = 0;
+let liveKey = '';
+
+async function api(path, body) {
+  let res;
+  try {
+    res = await fetch(path, body === undefined ? undefined : {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+  } catch { throw new Error('성경2PPT의 OBS 자막 창이 켜져 있는지 확인하세요.'); }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+const fail = e => { $('message').textContent = e.message; };
+
+async function loadBibles() {
+  const { bibles, errors } = await api('/api/bibles');
+  const options = () => {
+    const groups = new Map();
+    for (const b of bibles) {
+      if (!groups.has(b.source)) {
+        const g = document.createElement('optgroup');
+        g.label = b.source;
+        groups.set(b.source, g);
+      }
+      groups.get(b.source).append(new Option(b.name, b.id));
+    }
+    return groups.values();
+  };
+  $('bible1').replaceChildren(...options());
+  $('bible2').append(...options());
+  // ID는 캐시를 지우면 바뀌므로 소스와 이름으로 기억
+  for (const id of ['bible1', 'bible2']) {
+    const saved = bibles.find(b => `${b.source}/${b.name}` === store.get(id));
+    if (saved) $(id).value = saved.id;
+    else if (id === 'bible1') $(id).value = (bibles.find(b => b.name.includes('개역한글')) ?? bibles[0])?.id ?? '';
+    $(id).onchange = () => {
+      const b = bibles.find(b => b.id == $(id).value);
+      store.set(id, b ? `${b.source}/${b.name}` : '');
+      if (lastSearch) search();
+    };
+  }
+  $('message').textContent = errors.join('\n');
+}
+
+const searchKey = () => [$('query').value.trim(), $('bible1').value, $('bible2').value].join('|');
+
+async function search() {
+  const id = ++searchId, key = searchKey();
+  const params = new URLSearchParams({ q: $('query').value });
+  for (const b of ['bible1', 'bible2']) if ($(b).value) params.append('bible', $(b).value);
+  $('message').textContent = '';
+  $('status').textContent = '찾는 중…';
+  try {
+    const result = await api('/api/lookup?' + params);
+    if (id !== searchId) return;   // 더 나중에 찾은 결과를 덮어쓰지 않음
+    lastSearch = key;
+    bibleNames = result.bibles;
+    verses = result.passages.flatMap((p, passage) => p.verses.map(v => ({ ...v, book: p.book, passage })));
+    cursor = Math.max(0, verses.findIndex(v => v.selected));
+    renderList();
+  } catch (e) {
+    if (id === searchId) { lastSearch = ''; fail(e); }
+  } finally {
+    if (id === searchId) renderStatus();
+  }
+}
+
+// 다른 장이나 다른 구절은 한 화면에 섞지 않음
+function groupAt(start) {
+  const first = verses[start], size = +$('group').value, out = [];
+  for (let i = start; i < verses.length && out.length < size; i++) {
+    const v = verses[i];
+    if (v.passage !== first.passage || v.chapter !== first.chapter) break;
+    // 입력한 범위에서 시작했으면 범위 끝에서 멈춤
+    if (first.selected && !v.selected) break;
+    out.push(i);
+  }
+  return out;
+}
+
+function contentAt(start) {
+  const vs = groupAt(start).map(i => verses[i]), a = vs[0], z = vs.at(-1);
+  return {
+    reference: `${a.book} ${a.chapter}:${a.number}${z.number !== a.number ? '-' + z.number : ''}`,
+    blocks: bibleNames.map((bible, i) => ({
+      bible, verses: vs.filter(v => v.texts[i]).map(v => ({ number: v.number, text: v.texts[i] })),
+    })).filter(b => b.verses.length),
+  };
+}
+
+async function show(start) {
+  if (!verses[start]) return;
+  cursor = start;
+  try { await api('/api/show', contentAt(start)); $('message').textContent = ''; } catch (e) { fail(e); }
+  mark();
+}
+
+function step(dir) {
+  if (dir > 0) {
+    const next = groupAt(cursor).at(-1) + 1;
+    if (next < verses.length) show(next);
+    return;
+  }
+  // 앞 화면의 첫 절: 현재 절 바로 앞에서 끝나는 가장 긴 묶음
+  for (let i = Math.max(0, cursor - $('group').value); i < cursor; i++) {
+    if (groupAt(i).at(-1) === cursor - 1) return show(i);
+  }
+}
+
+function renderList() {
+  const nodes = [];
+  let heading = '';
+  verses.forEach((v, i) => {
+    const h = `${v.book} ${v.chapter}장`;
+    if (h !== heading) { const e = document.createElement('h2'); e.textContent = heading = h; nodes.push(e); }
+    const b = document.createElement('button');
+    b.className = 'verse' + (v.selected ? ' selected' : '');
+    b.dataset.index = i;
+    const n = document.createElement('b');
+    n.textContent = v.number;
+    b.append(n, v.texts[0] ?? '(이 번역본에 없는 절)');
+    if (v.texts[1]) { const s = document.createElement('small'); s.textContent = v.texts[1]; b.append(s); }
+    b.onclick = () => show(i);
+    nodes.push(b);
+  });
+  $('list').replaceChildren(...nodes);
+  mark();
+}
+
+function mark() {
+  liveIndexes = [];
+  if (liveKey && verses[cursor] && JSON.stringify(contentAt(cursor)) === liveKey) liveIndexes = groupAt(cursor);
+  for (const b of $('list').querySelectorAll('.verse')) {
+    const i = +b.dataset.index;
+    b.classList.toggle('cursor', i === cursor);
+    b.classList.toggle('live', liveIndexes.includes(i));
+  }
+  $('list').querySelector('.cursor')?.scrollIntoView({ block: 'center' });
+  $('show').disabled = !verses.length;
+  $('prev').disabled = !verses.length || cursor === 0;
+  $('next').disabled = !verses.length || groupAt(cursor).at(-1) + 1 >= verses.length;
+}
+
+let state = null;
+function renderStatus() {
+  const on = state?.visible && state.content;
+  $('status').textContent = on ? `● ${state.content.reference}` : '꺼짐';
+  $('status').classList.toggle('live', !!on);
+}
+
+const events = new EventSource('/api/events');
+let hadConnection = false;
+events.onmessage = e => {
+  state = JSON.parse(e.data);
+  liveKey = state.visible && state.content ? JSON.stringify(state.content) : '';
+  renderStatus();
+  mark();
+  for (const input of $('settings').querySelectorAll('input, select')) {
+    if (input === document.activeElement) continue;
+    if (input.type === 'checkbox') input.checked = state.style[input.id];
+    else input.value = state.style[input.id];
+  }
+};
+events.onerror = () => { $('status').textContent = '연결 끊김 - 다시 연결 중…'; $('status').classList.remove('live'); };
+events.onopen = () => { if (!hadConnection) { hadConnection = true; loadBibles().catch(fail); } };
+
+$('settings').onchange = () => {
+  const style = {};
+  for (const i of $('settings').querySelectorAll('input, select')) {
+    if (i.type === 'number') {
+      const n = Math.round(+i.value) || +i.min;
+      style[i.id] = i.value = Math.min(+i.max, Math.max(+i.min, n));
+      style[i.id] = +style[i.id];
+    } else style[i.id] = i.type === 'checkbox' ? i.checked : i.type === 'range' ? +i.value : i.value;
+  }
+  api('/api/style', style).catch(fail);
+};
+$('search').onsubmit = e => {
+  e.preventDefault();
+  if (lastSearch && lastSearch === searchKey()) show(cursor); else search();
+};
+$('show').onclick = () => show(cursor);
+$('hide').onclick = () => api('/api/hide', {}).catch(fail);
+$('prev').onclick = () => step(-1);
+$('next').onclick = () => step(1);
+$('group').value = store.get('group') ?? '1';
+$('group').onchange = () => { store.set('group', $('group').value); mark(); };
+addEventListener('keydown', e => {
+  if (e.isComposing) return;   // 한글 조합 중에는 단축키로 처리하지 않음
+  if (e.key === 'Escape') { $('hide').click(); return; }
+  if (e.target.closest('details, select')) return;
+  if (e.key === 'PageDown') { e.preventDefault(); $('next').click(); }
+  if (e.key === 'PageUp') { e.preventDefault(); $('prev').click(); }
+});
+</script>
+</body>
+</html>

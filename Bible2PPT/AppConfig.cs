@@ -11,6 +11,7 @@ namespace Bible2PPT
         public static string TemplatePath { get; } = $"{Application.ExecutablePath}.pptx";
         public static string DatabaseWorkingDirectory { get; } = $"{Path.GetDirectoryName(Application.ExecutablePath)}{Path.DirectorySeparatorChar}";
         public static string DatabasePath { get; } = $"{Application.ExecutablePath}.edb";
+        public static string ObsStylePath { get; } = $"{Application.ExecutablePath}.obs.json";
         public static string ContactUrl { get; } = "https://github.com/sunghwan2789/Bible2PPT";
 
         public static AppConfig Context { get; } = new AppConfig();

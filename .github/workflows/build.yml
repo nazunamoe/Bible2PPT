@@ -1,0 +1,53 @@
+name: Build
+# PowerPoint가 없는 GitHub 호스팅 러너에서 빌드하고 실행 파일을 Artifacts에 올림
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [win-x64, win-x86]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Test
+        if: matrix.runtime == 'win-x64'
+        run: dotnet test Bible2PPT.Services.BibleIndexService.Tests
+      - name: Publish
+        run: >
+          dotnet publish Bible2PPT/Bible2PPT.csproj -c Release -r ${{ matrix.runtime }} -o publish
+          -p:Version=0.0.${{ github.run_number }}
+          -p:PublishSingleFile=true
+          -p:ErrorOnDuplicatePublishOutputFiles=false
+          -p:UseOfficeInteropPackage=true
+      - name: Check OBS overlay
+        shell: pwsh
+        run: |
+          # 검사하면서 생기는 DB가 배포 파일에 섞이지 않도록 복사본을 실행
+          Copy-Item publish smoke -Recurse
+          $app = Start-Process smoke/Bible2PPT.exe -ArgumentList '--obs' -PassThru
+          try {
+            foreach ($page in 'dock', 'overlay') {
+              $response = Invoke-WebRequest "http://localhost:4316/$page" -MaximumRetryCount 15 -RetryIntervalSec 2
+              if ($response.Content -notmatch 'api/events') { throw "$page 페이지가 올바르지 않습니다." }
+            }
+          } finally {
+            if (-not $app.HasExited) { Stop-Process -Id $app.Id }
+          }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Bible2PPT-${{ matrix.runtime }}
+          path: publish/
+          if-no-files-found: error

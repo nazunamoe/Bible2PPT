@@ -16,14 +16,16 @@ namespace Bible2PPT
         private readonly Builder _builder;
         private readonly BibleService _bibleService;
         private readonly TemplateService _templateService;
+        private readonly Func<ObsForm> _obsFormFactory;
 
         private readonly Dictionary<int, CancellationTokenSource> workCts = new Dictionary<int, CancellationTokenSource>();
 
-        public MainForm(Builder builder, BibleService bibleService, TemplateService templateService)
+        public MainForm(Builder builder, BibleService bibleService, TemplateService templateService, Func<ObsForm> obsFormFactory)
         {
             _builder = builder;
             _bibleService = bibleService;
             _templateService = templateService;
+            _obsFormFactory = obsFormFactory;
 
             InitializeComponent();
             // 입력 칸은 크게 표시하되 글꼴은 시스템 글꼴을 따름

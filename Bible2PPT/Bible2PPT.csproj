@@ -49,6 +49,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Bible2PPT.Services.BibleService\Bible2PPT.Services.BibleService.csproj" />
     <ProjectReference Include="..\Bible2PPT.Services.BuildService\Bible2PPT.Services.BuildService.csproj" />
+    <ProjectReference Include="..\Bible2PPT.Services.ObsService\Bible2PPT.Services.ObsService.csproj" />
   </ItemGroup>
 
 </Project>

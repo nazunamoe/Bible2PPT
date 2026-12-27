@@ -6,7 +6,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
-  <ItemGroup>
+  <!-- 기본은 설치된 PowerPoint의 COM 참조를 사용하고, PowerPoint가 없는 GitHub Actions에서는
+       -p:UseOfficeInteropPackage=true로 NuGet의 interop 어셈블리를 사용 -->
+  <ItemGroup Condition=" '$(UseOfficeInteropPackage)' != 'true' ">
     <COMReference Include="Microsoft.Office.Core">
       <Guid>{2DF8D04C-5BFA-101B-BDE5-00AA0044DE52}</Guid>
       <VersionMajor>2</VersionMajor>
@@ -26,6 +28,19 @@
       <EmbedInteropTypes>True</EmbedInteropTypes>
     </COMReference>
   </ItemGroup>
+  <ItemGroup Condition=" '$(UseOfficeInteropPackage)' == 'true' ">
+    <PackageReference Include="Microsoft.Office.Interop.PowerPoint" Version="15.0.4420.1018" ExcludeAssets="runtime" PrivateAssets="all" />
+    <!-- .NET Framework용 패키지이지만 형식 정보만 사용하므로 호환성 경고(NU1701)를 끔 -->
+    <PackageReference Include="MicrosoftOfficeCore15" Version="15.0.4420.1017" ExcludeAssets="runtime" PrivateAssets="all" NoWarn="NU1701" />
+  </ItemGroup>
+  <!-- COM 참조와 같이 형식을 포함시켜서 실행할 때 interop DLL이 필요 없게 함 -->
+  <Target Name="EmbedOfficeInteropTypes" AfterTargets="ResolveAssemblyReferences" Condition=" '$(UseOfficeInteropPackage)' == 'true' ">
+    <ItemGroup>
+      <ReferencePath Condition=" '%(FileName)' == 'Microsoft.Office.Interop.PowerPoint' Or '%(FileName)' == 'office' ">
+        <EmbedInteropTypes>true</EmbedInteropTypes>
+      </ReferencePath>
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.12">
