@@ -29,6 +29,15 @@
   .verse.cursor { border-color: var(--accent); }
   .verse.live { border-color: var(--live); background: #45232a; }
   .verse small { display: block; color: var(--dim); }
+  [hidden] { display: none !important; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .tabs button[aria-selected=true] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  #quotes { flex: 1; resize: vertical; height: 58px; min-height: 36px; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; }
+  .item { border: 1px solid var(--line); border-radius: 6px; margin-top: 8px; padding: 4px; }
+  .item .row { gap: 3px; }
+  .item .title { flex: 1; text-align: left; white-space: normal; font-weight: 700; background: none; border-color: transparent; padding: 4px; }
+  .item .tool { padding: 2px 7px; color: var(--dim); background: none; }
+  .item .error { color: #ffb4a8; margin: 2px 4px 4px; }
   .hint { color: var(--dim); padding: 8px; }
   #status { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
   #status.live { color: #ff8b8f; font-weight: 700; }
@@ -41,9 +50,18 @@
 </head>
 <body>
 <header>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tabSearch">찾기</button>
+    <button type="button" role="tab" id="tabList">인용 목록</button>
+  </div>
   <form class="row" id="search">
     <input id="query" placeholder="요 3:16-18" aria-label="성경 구절" autocomplete="off" spellcheck="false">
     <button>찾기</button>
+    <button type="button" id="keep" title="인용 목록에 추가">＋목록</button>
+  </form>
+  <form class="row" id="add" hidden>
+    <textarea id="quotes" placeholder="요 3:16&#10;롬 8:28-30" aria-label="목록에 추가할 구절 (한 줄에 하나씩)" spellcheck="false"></textarea>
+    <button>추가</button>
   </form>
   <div class="row">
     <select id="bible1" aria-label="성경"><option value="">성경 목록 불러오는 중…</option></select>
@@ -51,7 +69,7 @@
   </div>
 </header>
 <div id="message" role="alert"></div>
-<div id="list"><p class="hint">구절을 찾은 뒤 절을 클릭하면 방송 화면에 바로 나옵니다.<br>찾은 뒤 Enter를 한 번 더 누르면 첫 절을 띄웁니다.</p></div>
+<div id="list"></div>
 <footer>
   <div class="row">
     <span id="status">꺼짐</span>
@@ -85,9 +103,11 @@ const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch { } },
 };
-let verses = [];     // 화면 순서대로 펼친 절 목록
+let verses = [];     // 현재 탭의 절을 화면 순서대로 펼친 목록
 let bibleNames = [];
 let cursor = 0;      // 다음에 띄울 첫 절
+let tab = 'search';
+const saved = { search: { verses: [], bibleNames: [], cursor: 0 }, list: { verses: [], bibleNames: [], cursor: 0 } };
 let liveIndexes = [];
 let lastSearch = '';
 let searchId = 0;
@@ -131,32 +151,173 @@ async function loadBibles() {
       const b = bibles.find(b => b.id == $(id).value);
       store.set(id, b ? `${b.source}/${b.name}` : '');
       if (lastSearch) search();
+      loadItems();
     };
   }
   $('message').textContent = errors.join('\n');
+  await loadItems();
+}
+
+function lookup(q) {
+  const params = new URLSearchParams({ q });
+  for (const b of ['bible1', 'bible2']) if ($(b).value) params.append('bible', $(b).value);
+  return api('/api/lookup?' + params);
 }
 
 const searchKey = () => [$('query').value.trim(), $('bible1').value, $('bible2').value].join('|');
 
 async function search() {
   const id = ++searchId, key = searchKey();
-  const params = new URLSearchParams({ q: $('query').value });
-  for (const b of ['bible1', 'bible2']) if ($(b).value) params.append('bible', $(b).value);
   $('message').textContent = '';
   $('status').textContent = '찾는 중…';
   try {
-    const result = await api('/api/lookup?' + params);
+    const result = await lookup($('query').value);
     if (id !== searchId) return;   // 더 나중에 찾은 결과를 덮어쓰지 않음
     lastSearch = key;
-    bibleNames = result.bibles;
-    verses = result.passages.flatMap((p, passage) => p.verses.map(v => ({ ...v, book: p.book, passage })));
-    cursor = Math.max(0, verses.findIndex(v => v.selected));
-    renderList();
+    const found = result.passages.flatMap((p, passage) => p.verses.map(v => ({ ...v, book: p.book, passage })));
+    setView('search', { bibleNames: result.bibles, verses: found, cursor: Math.max(0, found.findIndex(v => v.selected)) });
   } catch (e) {
     if (id === searchId) { lastSearch = ''; fail(e); }
   } finally {
     if (id === searchId) renderStatus();
   }
+}
+
+// 탭마다 찾은 구절과 위치를 따로 기억
+function setView(name, view) {
+  saved[name] = view;
+  if (name === tab) { ({ verses, bibleNames, cursor } = view); render(); }
+}
+
+function selectTab(name) {
+  saved[tab] = { verses, bibleNames, cursor };
+  tab = name;
+  store.set('tab', name);
+  $('tabSearch').setAttribute('aria-selected', name === 'search');
+  $('tabList').setAttribute('aria-selected', name === 'list');
+  $('search').hidden = name !== 'search';
+  $('add').hidden = name !== 'list';
+  $('message').textContent = '';
+  setView(name, saved[name]);
+}
+
+/* 인용 목록: 입력한 구절만 저장하고 본문은 고른 성경으로 다시 찾는다. */
+let items = [];      // { q, passages?, error? }
+let itemsLoad = 0;
+try {
+  const list = JSON.parse(store.get('quotes') ?? '[]');
+  if (Array.isArray(list)) items = list.filter(q => typeof q === 'string').map(q => ({ q }));
+} catch { }
+
+async function fill(item) {
+  try {
+    const result = await lookup(item.q);
+    // 구절을 하나만 찾으면 장 전체가 오므로 입력한 범위만 남김
+    item.passages = result.passages.map(p => ({ book: p.book, verses: p.verses.filter(v => v.selected) }));
+    item.names = result.bibles;
+    item.error = '';
+  } catch (e) {
+    item.passages = [];
+    item.error = e.message;
+  }
+}
+
+async function loadItems() {
+  const id = ++itemsLoad;
+  const next = items.map(({ q }) => ({ q }));
+  for (const item of next) {
+    await fill(item);
+    if (id !== itemsLoad) return;   // 불러오는 동안 성경이나 목록이 바뀜
+  }
+  items = next;
+  updateItems();
+}
+
+function updateItems(cursorVerse) {
+  store.set('quotes', JSON.stringify(items.map(i => i.q)));
+  $('tabList').textContent = items.length ? `인용 목록 (${items.length})` : '인용 목록';
+  const view = tab === 'list' ? { verses, cursor } : saved.list;
+  const old = cursorVerse ?? view.verses[view.cursor];
+  let passage = 0;
+  const all = [];
+  for (const item of items) {
+    for (const p of item.passages ?? []) {
+      // 순서를 바꿔도 선택한 절을 찾을 수 있도록 같은 개체를 계속 사용
+      for (const v of p.verses) { v.book = p.book; v.passage = passage; v.item = item; all.push(v); }
+      passage++;
+    }
+  }
+  const same = v => old && v.item.q === old.item.q && v.chapter === old.chapter && v.number === old.number;
+  setView('list', {
+    verses: all,
+    bibleNames: items.find(i => i.names)?.names ?? [],
+    cursor: Math.max(0, all.includes(old) ? all.indexOf(old) : all.findIndex(same)),
+  });
+}
+
+async function addItems(text) {
+  const failed = [], errors = [];
+  let count = 0;
+  $('message').textContent = '';
+  for (const q of text.split(/[\n,;]+/).map(q => q.trim()).filter(Boolean)) {
+    const item = { q };
+    const id = itemsLoad;
+    await fill(item);
+    if (item.error) { failed.push(q); errors.push(`${q}: ${item.error}`); continue; }
+    // 찾는 동안 성경을 바꿨으면 바뀐 성경으로 다시 찾음
+    if (id !== itemsLoad) await fill(item);
+    itemsLoad++;
+    items.push(item);
+    count++;
+    updateItems();
+  }
+  $('message').textContent = errors.join('\n');
+  return { failed, count };
+}
+
+function moveItem(index, dir) {
+  itemsLoad++;
+  const [item] = items.splice(index, 1);
+  if (dir) items.splice(index + dir, 0, item);
+  updateItems();
+}
+
+const range = (a, z) => `${a.chapter}:${a.number}` + (a === z ? '' : a.chapter === z.chapter ? `-${z.number}` : `-${z.chapter}:${z.number}`);
+
+function renderItems() {
+  const tool = (text, label, onclick, disabled) => {
+    const b = document.createElement('button');
+    b.className = 'tool'; b.textContent = text; b.title = label; b.disabled = !!disabled;
+    b.setAttribute('aria-label', label);
+    b.onclick = onclick;
+    return b;
+  };
+  const nodes = items.map((item, index) => {
+    const card = document.createElement('div');
+    card.className = 'item';
+    const row = document.createElement('div');
+    row.className = 'row';
+    const title = document.createElement('button');
+    title.className = 'title';
+    const passages = (item.passages ?? []).filter(p => p.verses.length);
+    title.textContent = passages.map(p => `${p.book} ${range(p.verses[0], p.verses.at(-1))}`).join(', ') || item.q;
+    const first = verses.findIndex(v => v.item === item);
+    title.onclick = () => first < 0 ? loadItems() : show(first);
+    row.append(title,
+      tool('▲', '위로', () => moveItem(index, -1), index === 0),
+      tool('▼', '아래로', () => moveItem(index, 1), index === items.length - 1),
+      tool('✕', '목록에서 빼기', () => moveItem(index, 0)));
+    card.append(row);
+    if (item.error) {
+      const e = document.createElement('p');
+      e.className = 'error';
+      e.textContent = `${item.error} 제목을 누르면 다시 찾습니다.`;
+      card.append(e);
+    }
+    verses.forEach((v, i) => { if (v.item === item) card.append(verseButton(v, i)); });
+    return card;
+  });
+  $('list').replaceChildren(...nodes);
 }
 
 // 다른 장이나 다른 구절은 한 화면에 섞지 않음
@@ -201,24 +362,45 @@ function step(dir) {
   }
 }
 
-function renderList() {
+function verseButton(v, i) {
+  const b = document.createElement('button');
+  b.className = 'verse' + (v.selected && tab === 'search' ? ' selected' : '');
+  b.dataset.index = i;
+  const n = document.createElement('b');
+  n.textContent = v.number;
+  b.append(n, v.texts[0] ?? '(이 번역본에 없는 절)');
+  if (v.texts[1]) { const s = document.createElement('small'); s.textContent = v.texts[1]; b.append(s); }
+  b.onclick = () => show(i);
+  return b;
+}
+
+const HINTS = {
+  search: '구절을 찾은 뒤 절을 클릭하면 방송 화면에 바로 나옵니다.\n찾은 뒤 Enter를 한 번 더 누르면 첫 절을 띄웁니다.',
+  list: '인용할 구절을 한 줄에 하나씩 적고 추가하세요.\n목록에서 클릭하면 방송 화면에 바로 나옵니다.',
+};
+
+function render() {
+  if (tab === 'list' && items.length) renderItems();
+  else if (tab === 'search' && verses.length) renderSearch();
+  else {
+    const p = document.createElement('p');
+    p.className = 'hint';
+    p.style.whiteSpace = 'pre-line';
+    p.textContent = HINTS[tab];
+    $('list').replaceChildren(p);
+  }
+  mark();
+}
+
+function renderSearch() {
   const nodes = [];
   let heading = '';
   verses.forEach((v, i) => {
     const h = `${v.book} ${v.chapter}장`;
     if (h !== heading) { const e = document.createElement('h2'); e.textContent = heading = h; nodes.push(e); }
-    const b = document.createElement('button');
-    b.className = 'verse' + (v.selected ? ' selected' : '');
-    b.dataset.index = i;
-    const n = document.createElement('b');
-    n.textContent = v.number;
-    b.append(n, v.texts[0] ?? '(이 번역본에 없는 절)');
-    if (v.texts[1]) { const s = document.createElement('small'); s.textContent = v.texts[1]; b.append(s); }
-    b.onclick = () => show(i);
-    nodes.push(b);
+    nodes.push(verseButton(v, i));
   });
   $('list').replaceChildren(...nodes);
-  mark();
 }
 
 function mark() {
@@ -229,7 +411,7 @@ function mark() {
     b.classList.toggle('cursor', i === cursor);
     b.classList.toggle('live', liveIndexes.includes(i));
   }
-  $('list').querySelector('.cursor')?.scrollIntoView({ block: 'center' });
+  $('list').querySelector('.cursor')?.scrollIntoView({ block: 'nearest' });
   $('show').disabled = !verses.length;
   $('prev').disabled = !verses.length || cursor === 0;
   $('next').disabled = !verses.length || groupAt(cursor).at(-1) + 1 >= verses.length;
@@ -273,12 +455,34 @@ $('search').onsubmit = e => {
   e.preventDefault();
   if (lastSearch && lastSearch === searchKey()) show(cursor); else search();
 };
+$('tabSearch').onclick = () => selectTab('search');
+$('tabList').onclick = () => selectTab('list');
+$('keep').onclick = async () => {
+  if (!$('query').value.trim()) return;
+  const { count } = await addItems($('query').value);
+  if (count) {
+    $('keep').textContent = '추가됨';
+    setTimeout(() => { $('keep').textContent = '＋목록'; }, 1200);
+  }
+};
+$('add').onsubmit = async e => {
+  e.preventDefault();
+  const text = $('quotes').value;
+  $('quotes').value = '';
+  const { failed } = await addItems(text);
+  // 찾지 못한 구절은 고쳐서 다시 추가할 수 있게 남김
+  if (failed.length) $('quotes').value = [...failed, $('quotes').value].filter(Boolean).join('\n');
+};
+$('quotes').onkeydown = e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('add').requestSubmit(); }
+};
 $('show').onclick = () => show(cursor);
 $('hide').onclick = () => api('/api/hide', {}).catch(fail);
 $('prev').onclick = () => step(-1);
 $('next').onclick = () => step(1);
 $('group').value = store.get('group') ?? '1';
 $('group').onchange = () => { store.set('group', $('group').value); mark(); };
+selectTab(store.get('tab') === 'list' ? 'list' : 'search');
 addEventListener('keydown', e => {
   if (e.isComposing) return;   // 한글 조합 중에는 단축키로 처리하지 않음
   if (e.key === 'Escape') { $('hide').click(); return; }
