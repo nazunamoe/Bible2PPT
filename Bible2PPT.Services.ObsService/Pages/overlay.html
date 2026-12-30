@@ -17,7 +17,16 @@
     opacity: 0; transform: translateY(16px); transition: opacity .35s ease, transform .35s ease;
   }
   #box.on { opacity: 1; transform: none; }
-  #reference { font-size: .68em; margin-bottom: .2em; }
+  /* 번역본 이름이 장절이나 본문과 겹치지 않도록 자리를 나눔 */
+  #head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; margin-bottom: .14em; }
+  #head.left { grid-template-columns: auto auto 1fr; }
+  .corner { font-size: .6em; opacity: .85; white-space: nowrap; }
+  #topLeft { text-align: left; }
+  #topLeft:not(:empty) { padding-right: 1em; }
+  #topRight { text-align: right; }
+  #topRight:not(:empty) { padding-left: 1em; }
+  #bottom { margin-top: .3em; }
+  #bottom:empty { display: none; }
   .block + .block { margin-top: .35em; font-size: .8em; }
   .name { font-size: .55em; opacity: .75; margin-left: .5em; }
   sup { font-size: .55em; margin-right: .2em; opacity: .8; }
@@ -25,11 +34,19 @@
 </head>
 <body>
 <div id="background"></div>
-<div id="box"><div id="reference"></div><div id="blocks"></div></div>
+<div id="box">
+  <div id="head"><div id="topLeft" class="corner"></div><div id="reference"></div><div id="topRight" class="corner"></div></div>
+  <div id="blocks"></div>
+  <div id="bottom" class="corner"></div>
+</div>
 <script>
 const box = document.getElementById('box');
 const reference = document.getElementById('reference');
 const blocks = document.getElementById('blocks');
+const head = document.getElementById('head');
+const topLeft = document.getElementById('topLeft');
+const topRight = document.getElementById('topRight');
+const bottom = document.getElementById('bottom');
 const background = document.getElementById('background');
 let shown = '', state = null, animations = [], ghost = null, backgroundVersion = 0;
 
@@ -63,6 +80,9 @@ function applyStyle(s) {
   box.style.bottom = s.bottomMargin + 'px';
   box.style.backgroundColor = `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${s.boxOpacity / 100})`;
   reference.style.color = s.referenceColor;
+  // 긴 구절의 글자가 줄어들면 장절도 같은 비율로 줄어듦
+  reference.style.fontSize = s.referenceSize / s.fontSize + 'em';
+  head.className = s.align;
 }
 
 // 긴 구절이 화면을 덮지 않도록 화면 높이의 45%에 들어갈 때까지 글자를 줄임
@@ -85,6 +105,12 @@ function render() {
   const { content, style } = state;
   applyStyle(style);
   reference.textContent = content.reference;
+  const position = style.bibleNamePosition;
+  const names = content.blocks.map(b => b.bible).join(' · ');
+  topLeft.textContent = position === 'top-left' ? names : '';
+  topRight.textContent = position === 'top-right' ? names : '';
+  bottom.textContent = position.startsWith('bottom-') ? names : '';
+  bottom.style.textAlign = position === 'bottom-left' ? 'left' : 'right';
   blocks.replaceChildren(...content.blocks.map(b => {
     const div = el('div', '', 'block');
     b.verses.forEach((v, i) => {
@@ -92,7 +118,7 @@ function render() {
       if (b.verses.length > 1) div.append(el('sup', String(v.number)));
       div.append(v.text);
     });
-    if (style.showBibleName) div.append(el('span', b.bible, 'name'));
+    if (position === 'inline') div.append(el('span', b.bible, 'name'));
     return div;
   }));
   fit(style.fontSize);

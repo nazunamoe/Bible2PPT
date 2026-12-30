@@ -50,6 +50,9 @@ jobs:
               $response = Invoke-WebRequest "http://localhost:4316/$page"
               if ($response.Content -notmatch 'api/events') { throw "$page 페이지가 올바르지 않습니다." }
             }
+            $fonts = Invoke-RestMethod 'http://localhost:4316/api/fonts'
+            Write-Host "글꼴 $($fonts.Count)개, 한글 글꼴: $(($fonts | Where-Object hangul).name -join ', ')"
+            if ($fonts.name -notcontains 'Arial') { throw '설치된 글꼴 목록을 가져오지 못했습니다.' }
           } finally {
             if (-not $app.HasExited) { Stop-Process -Id $app.Id }
           }

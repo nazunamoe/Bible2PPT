@@ -40,6 +40,12 @@ public record OverlayStyle
 {
     public string FontFamily { get; init; } = "Malgun Gothic";
     public int FontSize { get; init; } = 48;
+
+    /// <summary>
+    /// 장절 글자 크기(px). 이 설정이 없던 버전의 설정 파일은 0이며 <see cref="Upgrade"/>에서 채움
+    /// </summary>
+    public int ReferenceSize { get; init; }
+
     public string TextColor { get; init; } = "#ffffff";
     public string ReferenceColor { get; init; } = "#ffd873";
     public string OutlineColor { get; init; } = "#000000";
@@ -53,7 +59,16 @@ public record OverlayStyle
     public int BoxOpacity { get; init; } = 65;
     public string Align { get; init; } = "center";
     public int BottomMargin { get; init; } = 60;
+
+    /// <summary>
+    /// 이전 버전의 설정. <see cref="BibleNamePosition"/>으로 대체됨
+    /// </summary>
     public bool ShowBibleName { get; init; }
+
+    /// <summary>
+    /// 번역본 이름의 위치: none(표시 안 함), inline(본문 뒤), top-left, top-right, bottom-left, bottom-right
+    /// </summary>
+    public string BibleNamePosition { get; init; } = "";
 
     /// <summary>
     /// 배경 이미지 표시: none(끔), verse(자막이 나올 때만), always(항상)
@@ -74,6 +89,15 @@ public record OverlayStyle
     /// 절을 바꿀 때의 효과 시간 (밀리초)
     /// </summary>
     public int TransitionTime { get; init; } = 350;
+
+    /// <summary>
+    /// 이전 버전에서 저장한 설정에 없는 값을 이전과 같은 모양이 되도록 채운다.
+    /// </summary>
+    public OverlayStyle Upgrade() => this with
+    {
+        ReferenceSize = ReferenceSize > 0 ? ReferenceSize : (int)Math.Round(FontSize * 0.68),
+        BibleNamePosition = BibleNamePosition is { Length: > 0 } ? BibleNamePosition : ShowBibleName ? "inline" : "none",
+    };
 }
 
 /// <param name="BackgroundVersion">배경 이미지를 바꾸면 달라지는 값. 이미지가 없으면 0</param>

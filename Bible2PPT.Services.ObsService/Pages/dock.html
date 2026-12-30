@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width">
 <title>성경 자막 조작</title>
 <style>
-  :root { color-scheme: dark; --bg: #1d1f26; --panel: #2a2d37; --line: #3c404d; --text: #eceef3; --dim: #a3a8b8; --accent: #4d7cfe; --live: #e5484d; }
+  :root { color-scheme: dark; --bg: #1d1f26; --panel: #2a2d37; --line: #3c404d; --text: #eceef3; --dim: #a3a8b8; --accent: #4d7cfe; --live: #e5484d; --live-bg: #45232a; --live-text: #ff8b8f; --error: #ffb4a8; }
+  :root.light { color-scheme: light; --bg: #f4f5f8; --panel: #fff; --line: #cdd1db; --text: #1c1e26; --dim: #5d6373; --accent: #2f5fe3; --live: #d32f36; --live-bg: #fde5e6; --live-text: #c0232b; --error: #b3261e; }
   * { box-sizing: border-box; }
   body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 14px/1.45 "Malgun Gothic", "Noto Sans KR", sans-serif; }
   header, footer { padding: 8px; display: grid; gap: 6px; }
-  footer { border-top: 1px solid var(--line); }
+  footer { border-top: 1px solid var(--line); max-height: 70vh; overflow-y: auto; }
   .row { display: flex; gap: 6px; align-items: center; min-width: 0; }
   input, select, button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; min-width: 0; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -19,7 +20,7 @@
   button:hover { border-color: var(--dim); }
   button:disabled { opacity: .45; cursor: default; }
   .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  #message { padding: 0 10px 6px; color: #ffb4a8; }
+  #message { padding: 0 10px 6px; color: var(--error); white-space: pre-line; }
   #message:empty { display: none; }
   #list { flex: 1; overflow-y: auto; padding: 0 8px 8px; }
   #list h2 { font-size: 13px; margin: 10px 2px 4px; color: var(--dim); }
@@ -27,25 +28,27 @@
   .verse b { color: var(--dim); margin-right: 6px; }
   .verse.selected { background: var(--panel); }
   .verse.cursor { border-color: var(--accent); }
-  .verse.live { border-color: var(--live); background: #45232a; }
+  .verse.live { border-color: var(--live); background: var(--live-bg); }
   .verse small { display: block; color: var(--dim); }
   [hidden] { display: none !important; }
-  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
   .tabs button[aria-selected=true] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
   #quotes { flex: 1; resize: vertical; height: 58px; min-height: 36px; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; }
   .item { border: 1px solid var(--line); border-radius: 6px; margin-top: 8px; padding: 4px; }
   .item .row { gap: 3px; }
   .item .title { flex: 1; text-align: left; white-space: normal; font-weight: 700; background: none; border-color: transparent; padding: 4px; }
   .item .tool { padding: 2px 7px; color: var(--dim); background: none; }
-  .item .error { color: #ffb4a8; margin: 2px 4px 4px; }
+  .item .error { color: var(--error); margin: 2px 4px 4px; }
   .hint { color: var(--dim); padding: 8px; }
   #status { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
-  #status.live { color: #ff8b8f; font-weight: 700; }
+  #status.live { color: var(--live-text); font-weight: 700; }
   #show { flex: 2; } #hide { flex: 1; }
   details summary { cursor: pointer; color: var(--dim); }
   .settings { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; padding-top: 6px; }
+  .percent { display: flex; flex: 1; gap: 6px; align-items: center; min-width: 0; }
+  .percent input[type=range] { flex: 1; padding: 0; }
+  .percent input[type=number] { width: 62px; }
   .settings input[type=color] { padding: 2px; height: 30px; width: 100%; }
-  .settings input[type=checkbox] { justify-self: start; width: 18px; height: 18px; }
 </style>
 </head>
 <body>
@@ -53,6 +56,7 @@
   <div class="tabs" role="tablist">
     <button type="button" role="tab" id="tabSearch">찾기</button>
     <button type="button" role="tab" id="tabList">인용 목록</button>
+    <button type="button" id="theme"></button>
   </div>
   <form class="row" id="search">
     <input id="query" placeholder="요 3:16-18" aria-label="성경 구절" autocomplete="off" spellcheck="false">
@@ -91,8 +95,7 @@
   </div>
   <div class="row" id="heightRow">
     <label for="backgroundHeight">배경 높이</label>
-    <input id="backgroundHeight" type="range" min="5" max="100" style="flex:1">
-    <output id="heightValue" for="backgroundHeight" style="min-width:3em;text-align:right"></output>
+    <div class="percent"><input type="range" data-for="backgroundHeight" aria-label="배경 높이 막대" min="5" max="100"><input id="backgroundHeight" type="number" min="5" max="100"><span>%</span></div>
   </div>
   <div class="row">
     <label for="transition">절 전환 효과</label>
@@ -102,17 +105,18 @@
   <details>
     <summary>자막 모양</summary>
     <div class="settings" id="settings">
-      <label for="fontFamily">글꼴 이름</label><input id="fontFamily">
-      <label for="fontSize">글자 크기</label><input id="fontSize" type="number" min="16" max="160">
-      <label for="textColor">글자 색</label><input id="textColor" type="color">
+      <label for="fontFamily">글꼴</label><select id="fontFamily"></select>
+      <label for="referenceSize">장절 크기</label><input id="referenceSize" type="number" min="10" max="160">
+      <label for="fontSize">본문 크기</label><input id="fontSize" type="number" min="16" max="160">
+      <label for="textColor">본문 색</label><input id="textColor" type="color">
       <label for="referenceColor">장절 색</label><input id="referenceColor" type="color">
       <label for="outlineWidth">외곽선 두께</label><input id="outlineWidth" type="number" min="0" max="12" title="0이면 외곽선 없음">
       <label for="outlineColor">외곽선 색</label><input id="outlineColor" type="color">
       <label for="boxColor">배경 색</label><input id="boxColor" type="color">
-      <label for="boxOpacity">배경 진하기</label><input id="boxOpacity" type="range" min="0" max="100">
+      <label for="boxOpacity">배경 진하기</label><div class="percent"><input type="range" data-for="boxOpacity" aria-label="배경 진하기 막대" min="0" max="100"><input id="boxOpacity" type="number" min="0" max="100"><span>%</span></div>
       <label for="align">정렬</label><select id="align"><option value="left">왼쪽</option><option value="center">가운데</option></select>
       <label for="bottomMargin">아래 여백</label><input id="bottomMargin" type="number" min="0" max="800">
-      <label for="showBibleName">번역본 이름</label><input id="showBibleName" type="checkbox">
+      <label for="bibleNamePosition">번역본 이름</label><select id="bibleNamePosition"><option value="none">표시 안 함</option><option value="top-left">상단 좌측</option><option value="top-right">상단 우측</option><option value="bottom-left">하단 좌측</option><option value="bottom-right">하단 우측</option><option value="inline">본문 바로 뒤</option></select>
     </div>
   </details>
 </footer>
@@ -443,9 +447,42 @@ function renderStatus() {
   $('status').classList.toggle('live', !!on);
 }
 
-function showHeight() { $('heightValue').textContent = $('backgroundHeight').value + '%'; }
+let fonts = [];
+async function loadFonts() {
+  fonts = await api('/api/fonts');
+  const group = (label, hangul) => {
+    const g = document.createElement('optgroup');
+    g.label = label;
+    g.append(...fonts.filter(f => f.hangul === hangul).map(f => new Option(f.label, f.name)));
+    return g;
+  };
+  $('fontFamily').replaceChildren(...[group('한글 글꼴', true), group('한글이 없는 글꼴', false)].filter(g => g.children.length));
+  if (state) selectFont(state.style.fontFamily);
+}
 
-const styleInputs = [...$('settings').querySelectorAll('input, select'), $('backgroundMode'), $('backgroundHeight'), $('transition'), $('transitionTime')];
+function selectFont(name) {
+  const same = s => s.toLowerCase() === name.toLowerCase();
+  // 이전 버전에서 글꼴 이름을 한글로 적어 둔 경우도 찾음
+  const font = fonts.find(f => same(f.name) || same(f.label));
+  $('fontFamily').querySelector('[data-missing]')?.remove();
+  if (!font) {
+    const o = new Option(fonts.length ? `${name} (설치되지 않음)` : name, name);
+    o.dataset.missing = '';
+    $('fontFamily').prepend(o);
+  }
+  $('fontFamily').value = font?.name ?? name;
+}
+
+const styleInputs = [...$('settings').querySelectorAll('input[id], select'), $('backgroundMode'), $('backgroundHeight'), $('transition'), $('transitionTime')];
+
+// 백분율은 막대로도, 숫자로도 바꿀 수 있음
+const ranges = [...document.querySelectorAll('[data-for]')];
+for (const r of ranges) {
+  const input = $(r.dataset.for);
+  r.oninput = () => { input.value = r.value; };
+  r.onchange = () => saveStyle();
+  input.oninput = () => { if (input.value !== '') r.value = input.value; };
+}
 
 const events = new EventSource('/api/events');
 let hadConnection = false;
@@ -459,28 +496,28 @@ events.onmessage = e => {
   $('transitionTime').disabled = state.style.transition === 'none';
   for (const input of styleInputs) {
     if (input === document.activeElement) continue;
-    if (input.type === 'checkbox') input.checked = state.style[input.id];
+    if (input.id === 'fontFamily') selectFont(state.style.fontFamily);
     else input.value = state.style[input.id];
   }
   $('heightRow').hidden = state.style.backgroundMode === 'none';
-  showHeight();
+  for (const r of ranges) if (r !== document.activeElement) r.value = state.style[r.dataset.for];
 };
 events.onerror = () => { $('status').textContent = '연결 끊김 - 다시 연결 중…'; $('status').classList.remove('live'); };
-events.onopen = () => { if (!hadConnection) { hadConnection = true; loadBibles().catch(fail); } };
+events.onopen = () => { if (!hadConnection) { hadConnection = true; loadBibles().catch(fail); loadFonts().catch(fail); } };
 
 function saveStyle() {
   const style = {};
   for (const i of styleInputs) {
     if (i.type === 'number') {
-      const n = Math.round(+i.value) || +i.min;
+      // 숫자를 지우고 나가면 이전 값으로 되돌림
+      const n = i.value === '' ? state.style[i.id] : Math.round(+i.value);
       style[i.id] = i.value = Math.min(+i.max, Math.max(+i.min, n));
       style[i.id] = +style[i.id];
-    } else style[i.id] = i.type === 'checkbox' ? i.checked : i.type === 'range' || 'number' in i.dataset ? +i.value : i.value;
+    } else style[i.id] = 'number' in i.dataset ? +i.value : i.value;
   }
   return api('/api/style', style).catch(fail);
 }
 for (const i of styleInputs) i.onchange = saveStyle;
-$('backgroundHeight').oninput = showHeight;
 
 $('pick').onclick = () => $('file').click();
 $('file').onchange = async () => {
@@ -527,11 +564,23 @@ $('prev').onclick = () => step(-1);
 $('next').onclick = () => step(1);
 $('group').value = store.get('group') ?? '1';
 $('group').onchange = () => { store.set('group', $('group').value); mark(); };
+function setTheme(light) {
+  document.documentElement.classList.toggle('light', light);
+  $('theme').textContent = light ? '🌙' : '☀️';
+  $('theme').title = light ? '다크 모드로 바꾸기' : '라이트 모드로 바꾸기';
+  $('theme').setAttribute('aria-label', $('theme').title);
+}
+$('theme').onclick = () => {
+  const light = !document.documentElement.classList.contains('light');
+  store.set('theme', light ? 'light' : 'dark');
+  setTheme(light);
+};
+setTheme(store.get('theme') === 'light');
 selectTab(store.get('tab') === 'list' ? 'list' : 'search');
 addEventListener('keydown', e => {
   if (e.isComposing) return;   // 한글 조합 중에는 단축키로 처리하지 않음
   if (e.key === 'Escape') { $('hide').click(); return; }
-  if (e.target.closest('details, select')) return;
+  if (e.target.closest('details, select, .percent')) return;
   if (e.key === 'PageDown') { e.preventDefault(); $('next').click(); }
   if (e.key === 'PageUp') { e.preventDefault(); $('prev').click(); }
 });

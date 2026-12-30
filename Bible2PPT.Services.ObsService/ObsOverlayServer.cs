@@ -37,7 +37,7 @@ public sealed class ObsOverlayServer : IDisposable
         _lookup = lookup;
         _stylePath = stylePath;
         _backgroundPath = Path.ChangeExtension(stylePath, ".background");
-        _state = new OverlayState(false, null, LoadStyle(), GetBackgroundVersion());
+        _state = new OverlayState(false, null, LoadStyle().Upgrade(), GetBackgroundVersion());
     }
 
     public int Port { get; private set; } = DefaultPort;
@@ -171,9 +171,13 @@ public sealed class ObsOverlayServer : IDisposable
                 break;
             case ("POST", "/api/style"):
                 var style = await ReadJsonAsync<OverlayStyle>(request).ConfigureAwait(false);
+                style = style.Upgrade();
                 Update(state => state with { Style = style });
                 SaveStyle(style);
                 await WriteJsonAsync(context, 200, new { }).ConfigureAwait(false);
+                break;
+            case ("GET", "/api/fonts"):
+                await WriteJsonAsync(context, 200, InstalledFonts.GetAll()).ConfigureAwait(false);
                 break;
             case ("GET", "/background"):
                 await WriteBackgroundAsync(context).ConfigureAwait(false);
