@@ -92,6 +92,7 @@
   <div class="fields">
     <label for="fontFamily">글꼴</label><select id="fontFamily"></select>
     <label for="fontSize">본문 크기</label><input id="fontSize" type="number" min="16" max="160">
+    <label for="maxLines">최대 줄 수</label><select id="maxLines" data-number title="넘는 구절은 여러 장으로 나눔"><option value="0">제한 없음</option><option value="1">1줄</option><option value="2">2줄</option><option value="3">3줄</option><option value="4">4줄</option><option value="5">5줄</option><option value="6">6줄</option><option value="7">7줄</option><option value="8">8줄</option></select>
     <label for="textColor">본문 색</label><input id="textColor" type="color">
     <label for="referenceSize">장절 크기</label><input id="referenceSize" type="number" min="10" max="160">
     <label for="referenceColor">장절 색</label><input id="referenceColor" type="color">
@@ -400,14 +401,18 @@ function contentAt(start) {
   };
 }
 
-async function show(start) {
+async function show(start, last = false) {
   if (!verses[start]) return;
   cursor = start;
-  try { await api('/api/show', contentAt(start)); $('message').textContent = ''; } catch (e) { fail(e); }
+  try { await api('/api/show' + (last ? '?page=last' : ''), contentAt(start)); $('message').textContent = ''; } catch (e) { fail(e); }
   mark();
 }
 
+// 방송 중인 구절이 여러 장이면 그 안에서 넘길 장이 남았는지 여부
+const hasPage = dir => liveIndexes.length > 0 && (dir > 0 ? state.page < state.pageCount - 1 : state.page > 0);
+
 function step(dir) {
+  if (hasPage(dir)) { api('/api/page', { step: dir }).catch(fail); return; }
   if (dir > 0) {
     const next = groupAt(cursor).at(-1) + 1;
     if (next < verses.length) show(next);
@@ -415,7 +420,7 @@ function step(dir) {
   }
   // 앞 화면의 첫 절: 현재 절 바로 앞에서 끝나는 가장 긴 묶음
   for (let i = Math.max(0, cursor - $('group').value); i < cursor; i++) {
-    if (groupAt(i).at(-1) === cursor - 1) return show(i);
+    if (groupAt(i).at(-1) === cursor - 1) return show(i, liveIndexes.length > 0);
   }
 }
 
@@ -471,14 +476,14 @@ function mark() {
   }
   $('list').querySelector('.cursor')?.scrollIntoView({ block: 'nearest' });
   $('show').disabled = !verses.length;
-  $('prev').disabled = !verses.length || cursor === 0;
-  $('next').disabled = !verses.length || groupAt(cursor).at(-1) + 1 >= verses.length;
+  $('prev').disabled = !verses.length || (cursor === 0 && !hasPage(-1));
+  $('next').disabled = !verses.length || (groupAt(cursor).at(-1) + 1 >= verses.length && !hasPage(1));
 }
 
 let state = null;
 function renderStatus() {
   const on = state?.visible && state.content;
-  $('status').textContent = on ? `● ${state.content.reference}` : '꺼짐';
+  $('status').textContent = on ? `● ${state.content.reference}` + (state.pageCount > 1 ? ` (${Math.max(0, state.page) + 1}/${state.pageCount})` : '') : '꺼짐';
   $('status').classList.toggle('live', !!on);
 }
 

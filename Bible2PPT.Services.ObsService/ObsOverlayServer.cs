@@ -161,7 +161,28 @@ public sealed class ObsOverlayServer : IDisposable
                 break;
             case ("POST", "/api/show"):
                 var content = await ReadJsonAsync<OverlayContent>(request).ConfigureAwait(false);
-                Update(state => state with { Visible = true, Content = content });
+                // 이전 구절로 돌아갈 때는 마지막 장부터 보여줌
+                var firstPage = request.Url.Query == "?page=last" ? -1 : 0;
+                Update(state => state with { Visible = true, Content = content, ContentId = state.ContentId + 1, Page = firstPage, PageCount = 1 });
+                await WriteJsonAsync(context, 200, new { }).ConfigureAwait(false);
+                break;
+            case ("POST", "/api/page"):
+                var step = (await ReadJsonAsync<PageStep>(request).ConfigureAwait(false)).Step;
+                Update(state => state with { Page = Math.Clamp(state.Page + Math.Sign(step), 0, state.PageCount - 1) });
+                await WriteJsonAsync(context, 200, new { }).ConfigureAwait(false);
+                break;
+            case ("POST", "/api/page-count"):
+                var report = await ReadJsonAsync<PageReport>(request).ConfigureAwait(false);
+                Update(state =>
+                {
+                    // 그사이 다른 구절로 바뀌었으면 무시
+                    if (report.ContentId != state.ContentId || report.Count < 1)
+                    {
+                        return state;
+                    }
+                    var page = state.Page < 0 ? report.Count - 1 : Math.Min(state.Page, report.Count - 1);
+                    return state with { PageCount = report.Count, Page = page };
+                });
                 await WriteJsonAsync(context, 200, new { }).ConfigureAwait(false);
                 break;
             case ("POST", "/api/hide"):
@@ -236,7 +257,12 @@ public sealed class ObsOverlayServer : IDisposable
         // 순서가 뒤바뀐 상태가 전달되지 않도록 상태 변경과 알림을 함께 처리
         lock (_gate)
         {
-            _state = change(_state);
+            var next = change(_state);
+            if (next == _state)
+            {
+                return;
+            }
+            _state = next;
             var json = JsonSerializer.Serialize(_state, JsonOptions);
             foreach (var subscriber in _subscribers)
             {

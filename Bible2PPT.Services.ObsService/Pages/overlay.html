@@ -48,7 +48,7 @@ const topLeft = document.getElementById('topLeft');
 const topRight = document.getElementById('topRight');
 const bottom = document.getElementById('bottom');
 const background = document.getElementById('background');
-let shown = '', state = null, animations = [], ghost = null, backgroundVersion = 0;
+let shown = '', shownStyle = '', page = 0, pageCount = 1, reported = '', state = null, animations = [], ghost = null, backgroundVersion = 0;
 
 function el(tag, text, cls) {
   const e = document.createElement(tag);
@@ -111,17 +111,76 @@ function render() {
   topRight.textContent = position === 'top-right' ? names : '';
   bottom.textContent = position.startsWith('bottom-') ? names : '';
   bottom.style.textAlign = position === 'bottom-left' ? 'left' : 'right';
-  blocks.replaceChildren(...content.blocks.map(b => {
+  const divs = content.blocks.map(b => {
     const div = el('div', '', 'block');
-    b.verses.forEach((v, i) => {
-      if (i) div.append(' ');
-      if (b.verses.length > 1) div.append(el('sup', String(v.number)));
-      div.append(v.text);
-    });
-    if (position === 'inline') div.append(el('span', b.bible, 'name'));
+    div.append(...words(b, position === 'inline'));
     return div;
-  }));
+  });
+  blocks.replaceChildren(...divs);
+
+  // 번역본마다 길이가 다르므로 따로 나누고, 먼저 끝난 번역본은 마지막 장을 계속 표시
+  box.style.fontSize = style.fontSize + 'px';
+  const pages = divs.map(div => split(div, style.maxLines));
+  pageCount = Math.max(1, ...pages.map(p => p.length));
+  page = state.page < 0 ? pageCount - 1 : Math.min(state.page, pageCount - 1);
+  divs.forEach((div, i) => div.replaceChildren(...pages[i][Math.min(page, pages[i].length - 1)]));
   fit(style.fontSize);
+  report();
+}
+
+// 줄이 바뀌는 위치를 잴 수 있도록 단어마다 요소를 만듦
+function words(block, showName) {
+  const nodes = [];
+  const add = (node, space) => { if (space && nodes.length) nodes.push(' '); nodes.push(node); };
+  for (const v of block.verses) {
+    v.text.split(/\s+/).filter(Boolean).forEach((word, i) => {
+      // 띄어쓰기가 없는 중국어, 일본어는 글자 단위로 나눔
+      const parts = word.length > 20 ? Array.from(word) : [word];
+      parts.forEach((part, j) => {
+        const span = el('span');
+        if (!i && !j && block.verses.length > 1) span.append(el('sup', String(v.number)));
+        span.append(part);
+        add(span, j === 0);
+      });
+    });
+  }
+  if (showName) add(el('span', block.bible, 'name'), true);
+  return nodes;
+}
+
+// 최대 줄 수를 넘으면 여러 장으로 나눔. 마지막 장에 한 줄만 남지 않도록 줄을 고르게 나눔
+function split(div, maxLines) {
+  const nodes = [...div.childNodes];
+  if (!maxLines) return [nodes];
+  const height = parseFloat(getComputedStyle(div).fontSize) * .9;
+  const lines = [];
+  let top = -Infinity;
+  for (const node of nodes) {
+    // offsetTop은 나타나는 효과로 움직이는 중에도 변하지 않음
+    if (node.nodeType === Node.ELEMENT_NODE && node.offsetTop - top > height) {
+      lines.push([]);
+      top = node.offsetTop;
+    }
+    lines.at(-1)?.push(node);
+  }
+  const pages = [];
+  for (let left = Math.ceil(lines.length / maxLines); left > 0; left--) {
+    pages.push(lines.splice(0, Math.ceil(lines.length / left)).flat());
+  }
+  return pages.length ? pages : [nodes];
+}
+
+// 조작 화면에서 다음 장으로 넘길 수 있도록 장 수를 알림
+function report() {
+  const { contentId } = state;
+  if (state.page >= 0 && state.page < pageCount && state.pageCount === pageCount) return;
+  // 크기가 다른 자막 화면이 여러 개일 때 서로 계속 고치지 않도록 같은 내용은 한 번만 알림
+  const key = [contentId, pageCount, JSON.stringify(state.style)].join('|');
+  if (key === reported) return;
+  reported = key;
+  fetch('/api/page-count', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contentId, count: pageCount }),
+  }).catch(() => { reported = ''; });
 }
 
 // 숨겨진 상태의 모양. 나타날 때는 여기서 시작하고 사라질 때는 여기서 끝남
@@ -214,7 +273,11 @@ function update(next) {
     return;
   }
   const key = JSON.stringify(next.content);
-  if (shown && shown !== key) {
+  const style = JSON.stringify(next.style);
+  // 설정을 바꿔서 장이 달라졌을 때는 효과 없이 바로 표시
+  const turned = style === shownStyle && next.page >= 0 && Math.min(next.page, pageCount - 1) !== page;
+  shownStyle = style;
+  if (shown && (shown !== key || turned)) {
     // 빠르게 넘기면 진행 중인 효과를 끝내고 새로 시작
     stopTransition();
     running.get(box)?.cancel();
@@ -228,7 +291,7 @@ function update(next) {
 }
 
 new EventSource('/api/events').onmessage = e => update(JSON.parse(e.data));
-addEventListener('resize', () => { if (shown) fit(state.style.fontSize); });
+addEventListener('resize', () => { if (shown) render(); });
 </script>
 </body>
 </html>

@@ -55,6 +55,11 @@ public record OverlayStyle
     /// </summary>
     public int OutlineWidth { get; init; }
 
+    /// <summary>
+    /// 한 화면에 표시할 번역본별 최대 줄 수. 넘으면 여러 장으로 나눔. 0이면 제한 없음
+    /// </summary>
+    public int MaxLines { get; init; }
+
     public string BoxColor { get; init; } = "#000000";
     public int BoxOpacity { get; init; } = 65;
     public string Align { get; init; } = "center";
@@ -116,4 +121,25 @@ public record OverlayStyle
 }
 
 /// <param name="BackgroundVersion">배경 이미지를 바꾸면 달라지는 값. 이미지가 없으면 0</param>
-public record OverlayState(bool Visible, OverlayContent? Content, OverlayStyle Style, long BackgroundVersion);
+public record OverlayState(bool Visible, OverlayContent? Content, OverlayStyle Style, long BackgroundVersion)
+{
+    /// <summary>
+    /// 구절을 띄울 때마다 달라지는 값
+    /// </summary>
+    public long ContentId { get; init; }
+
+    /// <summary>
+    /// 여러 장으로 나눈 구절에서 현재 장(0부터). 장 수를 아직 모르는 상태에서 마지막 장을 띄우면 -1
+    /// </summary>
+    public int Page { get; init; }
+
+    /// <summary>
+    /// 줄 바꿈 위치는 자막 화면만 알 수 있으므로 자막 화면이 계산해서 알려준 값
+    /// </summary>
+    public int PageCount { get; init; } = 1;
+}
+
+/// <param name="Step">다음 장은 1, 이전 장은 -1</param>
+public record PageStep(int Step);
+
+public record PageReport(long ContentId, int Count);
