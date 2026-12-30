@@ -105,6 +105,12 @@
     <span>이미지</span><div class="row"><button id="pick" type="button" style="flex:1">이미지 선택</button><button id="clear" type="button" hidden>지우기</button><input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></div>
     <div id="heightRow"><label for="backgroundHeight">높이</label><div class="percent"><input type="range" data-for="backgroundHeight" aria-label="배경 높이 막대" min="5" max="100"><input id="backgroundHeight" type="number" min="5" max="100"><span>%</span></div></div>
   </div>
+  <h2>나타나고 사라지는 효과</h2>
+  <div class="fields">
+    <label for="showEffect">나타날 때</label><select id="showEffect"><option value="none">없음</option><option value="fade">페이드</option><option value="rise">살짝 떠오르기</option><option value="slide">아래에서 올라오기</option><option value="left">옆에서 들어오기</option><option value="zoom">커지면서</option></select>
+    <label for="hideEffect">사라질 때</label><select id="hideEffect"><option value="none">없음</option><option value="fade">페이드</option><option value="rise">살짝 가라앉기</option><option value="slide">아래로 내려가기</option><option value="left">옆으로 나가기</option><option value="zoom">작아지면서</option></select>
+    <label for="showHideTime">속도</label><select id="showHideTime" data-number><option value="200">빠르게</option><option value="350">보통</option><option value="700">느리게</option></select>
+  </div>
   <h2>절 전환 효과</h2>
   <div class="fields">
     <label for="transition">효과</label><select id="transition"><option value="none">없음</option><option value="fade">페이드</option><option value="dissolve">겹쳐 바뀌기</option><option value="up">위로</option><option value="left">옆으로 밀기</option></select>
@@ -498,6 +504,7 @@ events.onmessage = e => {
   $('clear').hidden = !state.backgroundVersion;
   $('pick').textContent = state.backgroundVersion ? '이미지 변경' : '이미지 선택';
   $('transitionTime').disabled = state.style.transition === 'none';
+  $('showHideTime').disabled = state.style.showEffect === 'none' && state.style.hideEffect === 'none';
   for (const input of styleInputs) {
     if (input === document.activeElement) continue;
     if (input.id === 'fontFamily') selectFont(state.style.fontFamily);

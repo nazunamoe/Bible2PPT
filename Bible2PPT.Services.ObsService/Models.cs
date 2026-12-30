@@ -91,6 +91,21 @@ public record OverlayStyle
     public int TransitionTime { get; init; } = 350;
 
     /// <summary>
+    /// 자막이 나타날 때의 효과: none, fade, rise(살짝 떠오르기), slide(화면 아래에서), left(화면 옆에서), zoom
+    /// </summary>
+    public string ShowEffect { get; init; } = "rise";
+
+    /// <summary>
+    /// 자막이 사라질 때의 효과. 값은 <see cref="ShowEffect"/>와 같음
+    /// </summary>
+    public string HideEffect { get; init; } = "rise";
+
+    /// <summary>
+    /// 자막이 나타나고 사라지는 시간 (밀리초)
+    /// </summary>
+    public int ShowHideTime { get; init; } = 350;
+
+    /// <summary>
     /// 이전 버전에서 저장한 설정에 없는 값을 이전과 같은 모양이 되도록 채운다.
     /// </summary>
     public OverlayStyle Upgrade() => this with

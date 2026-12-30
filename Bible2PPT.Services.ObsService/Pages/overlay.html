@@ -7,16 +7,16 @@
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
   #background {
     position: absolute; left: 0; right: 0; bottom: 0; background: center / cover no-repeat;
-    opacity: 0; transition: opacity .35s ease;
+    opacity: 0;
   }
   #background.on { opacity: 1; }
   #box {
     position: absolute; left: 5vw; right: 5vw; box-sizing: border-box;
     padding: .6em .9em .7em; border-radius: .25em;
     word-break: keep-all; overflow-wrap: anywhere; line-height: 1.4; font-weight: 600;
-    opacity: 0; transform: translateY(16px); transition: opacity .35s ease, transform .35s ease;
+    opacity: 0;
   }
-  #box.on { opacity: 1; transform: none; }
+  #box.on { opacity: 1; }
   /* 번역본 이름이 장절이나 본문과 겹치지 않도록 자리를 나눔 */
   #head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; margin-bottom: .14em; }
   #head.left { grid-template-columns: auto auto 1fr; }
@@ -124,13 +124,51 @@ function render() {
   fit(style.fontSize);
 }
 
+// 숨겨진 상태의 모양. 나타날 때는 여기서 시작하고 사라질 때는 여기서 끝남
+const HIDDEN = {
+  fade: () => ({ opacity: 0, transform: 'none' }),
+  rise: () => ({ opacity: 0, transform: 'translateY(16px)' }),
+  slide: () => ({ opacity: 1, transform: `translateY(${slideDistance()}px)` }),
+  left: on => ({ opacity: 1, transform: `translateX(${on ? 100 : -100}vw)` }),
+  zoom: () => ({ opacity: 0, transform: 'scale(.7)' }),
+};
+const running = new Map();
+
+// 자막과 배경 이미지가 같은 거리를 움직여서 한 덩어리로 보이게 함
+function slideDistance() {
+  const top = background.classList.contains('on') || running.has(background) ? background.offsetTop : innerHeight;
+  return innerHeight - Math.min(top, box.offsetTop);
+}
+
+function toggle(element, on, effect) {
+  if (element.classList.contains('on') === on) return;
+  // 효과가 끝나기 전에 다시 바꾸면 지금 모양에서 이어서 움직임
+  const { opacity, transform } = getComputedStyle(element);
+  const now = { opacity, transform };
+  const previous = running.get(element);
+  element.classList.toggle('on', on);
+  if (HIDDEN[effect]) {
+    const hidden = HIDDEN[effect](on);
+    const animation = element.animate(
+      on ? [previous ? now : hidden, { opacity: 1, transform: 'none' }] : [now, hidden],
+      { duration: state.style.showHideTime, easing: on ? 'ease-out' : 'ease-in' });
+    running.set(element, animation);
+    animation.onfinish = () => { if (running.get(element) === animation) running.delete(element); };
+  } else {
+    running.delete(element);
+  }
+  previous?.cancel();
+}
+
 function updateBackground() {
   const { style, backgroundVersion: version } = state;
   if (version && version !== backgroundVersion) background.style.backgroundImage = `url("/background?v=${version}")`;
   backgroundVersion = version;
   background.style.height = style.backgroundHeight + '%';
   const on = version && (style.backgroundMode === 'always' || (style.backgroundMode === 'verse' && state.visible && state.content));
-  background.classList.toggle('on', !!on);
+  const effect = state.visible ? style.showEffect : style.hideEffect;
+  // 띠 모양 배경은 확대하거나 살짝 움직이면 어색하므로 화면 밖에서 오가는 효과만 자막과 똑같이 적용
+  toggle(background, !!on, ['none', 'slide', 'left'].includes(effect) ? effect : 'fade');
 }
 
 function stopTransition() {
@@ -170,8 +208,8 @@ function update(next) {
   state = next;
   updateBackground();
   if (!next.visible || !next.content) {
+    toggle(box, false, next.style.hideEffect);
     stopTransition();
-    box.classList.remove('on');
     shown = '';
     return;
   }
@@ -179,12 +217,14 @@ function update(next) {
   if (shown && shown !== key) {
     // 빠르게 넘기면 진행 중인 효과를 끝내고 새로 시작
     stopTransition();
+    running.get(box)?.cancel();
+    running.delete(box);
     change();
   } else {
     render();
   }
   shown = key;
-  box.classList.add('on');
+  toggle(box, true, next.style.showEffect);
 }
 
 new EventSource('/api/events').onmessage = e => update(JSON.parse(e.data));
