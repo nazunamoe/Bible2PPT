@@ -10,7 +10,7 @@
   * { box-sizing: border-box; }
   body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 14px/1.45 "Malgun Gothic", "Noto Sans KR", sans-serif; }
   header, footer { padding: 8px; display: grid; gap: 6px; }
-  footer { border-top: 1px solid var(--line); max-height: 70vh; overflow-y: auto; }
+  footer { border-top: 1px solid var(--line); }
   .row { display: flex; gap: 6px; align-items: center; min-width: 0; }
   input, select, button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; min-width: 0; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -31,8 +31,8 @@
   .verse.live { border-color: var(--live); background: var(--live-bg); }
   .verse small { display: block; color: var(--dim); }
   [hidden] { display: none !important; }
-  .tabs { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
-  .tabs button[aria-selected=true] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 6px; }
+  body:not(.settings-open) .tabs button[aria-selected=true], #openSettings[aria-expanded=true] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
   #quotes { flex: 1; resize: vertical; height: 58px; min-height: 36px; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; }
   .item { border: 1px solid var(--line); border-radius: 6px; margin-top: 8px; padding: 4px; }
   .item .row { gap: 3px; }
@@ -43,12 +43,17 @@
   #status { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
   #status.live { color: var(--live-text); font-weight: 700; }
   #show { flex: 2; } #hide { flex: 1; }
-  details summary { cursor: pointer; color: var(--dim); }
-  .settings { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; padding-top: 6px; }
+  /* 설정을 열면 찾기와 목록 자리에 설정이 나오고, 아래 조작 버튼은 계속 쓸 수 있음 */
+  #settings { display: none; flex: 1; overflow-y: auto; padding: 0 10px 12px; }
+  .settings-open #settings { display: block; }
+  .settings-open :is(#search, #add, #bibles, #list) { display: none; }
+  #settings h2 { font-size: 13px; margin: 14px 0 6px; padding-bottom: 3px; color: var(--dim); border-bottom: 1px solid var(--line); }
+  .fields { display: grid; grid-template-columns: 84px 1fr; gap: 6px 10px; align-items: center; }
+  #heightRow { display: contents; }
   .percent { display: flex; flex: 1; gap: 6px; align-items: center; min-width: 0; }
   .percent input[type=range] { flex: 1; padding: 0; }
   .percent input[type=number] { width: 62px; }
-  .settings input[type=color] { padding: 2px; height: 30px; width: 100%; }
+  #settings input[type=color] { padding: 2px; height: 30px; width: 100%; }
 </style>
 </head>
 <body>
@@ -57,6 +62,7 @@
     <button type="button" role="tab" id="tabSearch">찾기</button>
     <button type="button" role="tab" id="tabList">인용 목록</button>
     <button type="button" id="theme"></button>
+    <button type="button" id="openSettings" aria-label="설정" title="설정" aria-controls="settings">⚙</button>
   </div>
   <form class="row" id="search">
     <input id="query" placeholder="요 3:16-18" aria-label="성경 구절" autocomplete="off" spellcheck="false">
@@ -67,13 +73,44 @@
     <textarea id="quotes" placeholder="요 3:16&#10;롬 8:28-30" aria-label="목록에 추가할 구절 (한 줄에 하나씩)" spellcheck="false"></textarea>
     <button>추가</button>
   </form>
-  <div class="row">
+  <div class="row" id="bibles">
     <select id="bible1" aria-label="성경"><option value="">성경 목록 불러오는 중…</option></select>
     <select id="bible2" aria-label="함께 띄울 성경"><option value="">함께 띄울 성경 없음</option></select>
   </div>
 </header>
 <div id="message" role="alert"></div>
 <div id="list"></div>
+<section id="settings" aria-label="설정">
+  <h2>글자</h2>
+  <div class="fields">
+    <label for="fontFamily">글꼴</label><select id="fontFamily"></select>
+    <label for="fontSize">본문 크기</label><input id="fontSize" type="number" min="16" max="160">
+    <label for="textColor">본문 색</label><input id="textColor" type="color">
+    <label for="referenceSize">장절 크기</label><input id="referenceSize" type="number" min="10" max="160">
+    <label for="referenceColor">장절 색</label><input id="referenceColor" type="color">
+    <label for="outlineWidth">외곽선 두께</label><input id="outlineWidth" type="number" min="0" max="12" title="0이면 외곽선 없음">
+    <label for="outlineColor">외곽선 색</label><input id="outlineColor" type="color">
+  </div>
+  <h2>자막 상자</h2>
+  <div class="fields">
+    <label for="align">정렬</label><select id="align"><option value="left">왼쪽</option><option value="center">가운데</option></select>
+    <label for="bottomMargin">아래 여백</label><input id="bottomMargin" type="number" min="0" max="800">
+    <label for="boxColor">상자 색</label><input id="boxColor" type="color">
+    <label for="boxOpacity">상자 진하기</label><div class="percent"><input type="range" data-for="boxOpacity" aria-label="상자 진하기 막대" min="0" max="100"><input id="boxOpacity" type="number" min="0" max="100"><span>%</span></div>
+    <label for="bibleNamePosition">번역본 이름</label><select id="bibleNamePosition"><option value="none">표시 안 함</option><option value="top-left">상단 좌측</option><option value="top-right">상단 우측</option><option value="bottom-left">하단 좌측</option><option value="bottom-right">하단 우측</option><option value="inline">본문 바로 뒤</option></select>
+  </div>
+  <h2>배경 이미지</h2>
+  <div class="fields">
+    <label for="backgroundMode">표시</label><select id="backgroundMode"><option value="none">끔</option><option value="verse">자막이 나올 때만</option><option value="always">항상</option></select>
+    <span>이미지</span><div class="row"><button id="pick" type="button" style="flex:1">이미지 선택</button><button id="clear" type="button" hidden>지우기</button><input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></div>
+    <div id="heightRow"><label for="backgroundHeight">높이</label><div class="percent"><input type="range" data-for="backgroundHeight" aria-label="배경 높이 막대" min="5" max="100"><input id="backgroundHeight" type="number" min="5" max="100"><span>%</span></div></div>
+  </div>
+  <h2>절 전환 효과</h2>
+  <div class="fields">
+    <label for="transition">효과</label><select id="transition"><option value="none">없음</option><option value="fade">페이드</option><option value="dissolve">겹쳐 바뀌기</option><option value="up">위로</option><option value="left">옆으로 밀기</option></select>
+    <label for="transitionTime">속도</label><select id="transitionTime" data-number><option value="200">빠르게</option><option value="350">보통</option><option value="700">느리게</option></select>
+  </div>
+</section>
 <footer>
   <div class="row">
     <span id="status">꺼짐</span>
@@ -86,39 +123,6 @@
     <button id="hide">숨기기</button>
     <button id="next" aria-label="다음 구절" disabled>다음 ▶</button>
   </div>
-  <div class="row">
-    <label for="backgroundMode">배경 이미지</label>
-    <select id="backgroundMode"><option value="none">끔</option><option value="verse">자막이 나올 때만</option><option value="always">항상</option></select>
-    <button id="pick" type="button">이미지 선택</button>
-    <button id="clear" type="button" aria-label="배경 이미지 지우기" title="배경 이미지 지우기" hidden>✕</button>
-    <input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
-  </div>
-  <div class="row" id="heightRow">
-    <label for="backgroundHeight">배경 높이</label>
-    <div class="percent"><input type="range" data-for="backgroundHeight" aria-label="배경 높이 막대" min="5" max="100"><input id="backgroundHeight" type="number" min="5" max="100"><span>%</span></div>
-  </div>
-  <div class="row">
-    <label for="transition">절 전환 효과</label>
-    <select id="transition"><option value="none">없음</option><option value="fade">페이드</option><option value="dissolve">겹쳐 바뀌기</option><option value="up">위로</option><option value="left">옆으로 밀기</option></select>
-    <select id="transitionTime" data-number aria-label="전환 속도" style="flex:none"><option value="200">빠르게</option><option value="350">보통</option><option value="700">느리게</option></select>
-  </div>
-  <details>
-    <summary>자막 모양</summary>
-    <div class="settings" id="settings">
-      <label for="fontFamily">글꼴</label><select id="fontFamily"></select>
-      <label for="referenceSize">장절 크기</label><input id="referenceSize" type="number" min="10" max="160">
-      <label for="fontSize">본문 크기</label><input id="fontSize" type="number" min="16" max="160">
-      <label for="textColor">본문 색</label><input id="textColor" type="color">
-      <label for="referenceColor">장절 색</label><input id="referenceColor" type="color">
-      <label for="outlineWidth">외곽선 두께</label><input id="outlineWidth" type="number" min="0" max="12" title="0이면 외곽선 없음">
-      <label for="outlineColor">외곽선 색</label><input id="outlineColor" type="color">
-      <label for="boxColor">배경 색</label><input id="boxColor" type="color">
-      <label for="boxOpacity">배경 진하기</label><div class="percent"><input type="range" data-for="boxOpacity" aria-label="배경 진하기 막대" min="0" max="100"><input id="boxOpacity" type="number" min="0" max="100"><span>%</span></div>
-      <label for="align">정렬</label><select id="align"><option value="left">왼쪽</option><option value="center">가운데</option></select>
-      <label for="bottomMargin">아래 여백</label><input id="bottomMargin" type="number" min="0" max="800">
-      <label for="bibleNamePosition">번역본 이름</label><select id="bibleNamePosition"><option value="none">표시 안 함</option><option value="top-left">상단 좌측</option><option value="top-right">상단 우측</option><option value="bottom-left">하단 좌측</option><option value="bottom-right">하단 우측</option><option value="inline">본문 바로 뒤</option></select>
-    </div>
-  </details>
 </footer>
 <script>
 const $ = id => document.getElementById(id);
@@ -473,7 +477,7 @@ function selectFont(name) {
   $('fontFamily').value = font?.name ?? name;
 }
 
-const styleInputs = [...$('settings').querySelectorAll('input[id], select'), $('backgroundMode'), $('backgroundHeight'), $('transition'), $('transitionTime')];
+const styleInputs = [...$('settings').querySelectorAll('input[id]:not([type=file]), select')];
 
 // 백분율은 막대로도, 숫자로도 바꿀 수 있음
 const ranges = [...document.querySelectorAll('[data-for]')];
@@ -537,8 +541,14 @@ $('search').onsubmit = e => {
   e.preventDefault();
   if (lastSearch && lastSearch === searchKey()) show(cursor); else search();
 };
-$('tabSearch').onclick = () => selectTab('search');
-$('tabList').onclick = () => selectTab('list');
+function openSettings(open) {
+  document.body.classList.toggle('settings-open', open);
+  $('openSettings').setAttribute('aria-expanded', open);
+  if (!open) mark();   // 설정을 보는 동안 바뀐 절이 보이게 함
+}
+$('openSettings').onclick = () => openSettings(!document.body.classList.contains('settings-open'));
+$('tabSearch').onclick = () => { openSettings(false); selectTab('search'); };
+$('tabList').onclick = () => { openSettings(false); selectTab('list'); };
 $('keep').onclick = async () => {
   if (!$('query').value.trim()) return;
   const { count } = await addItems($('query').value);
@@ -580,7 +590,7 @@ selectTab(store.get('tab') === 'list' ? 'list' : 'search');
 addEventListener('keydown', e => {
   if (e.isComposing) return;   // 한글 조합 중에는 단축키로 처리하지 않음
   if (e.key === 'Escape') { $('hide').click(); return; }
-  if (e.target.closest('details, select, .percent')) return;
+  if (e.target.closest('#settings, select')) return;
   if (e.key === 'PageDown') { e.preventDefault(); $('next').click(); }
   if (e.key === 'PageUp') { e.preventDefault(); $('prev').click(); }
 });
