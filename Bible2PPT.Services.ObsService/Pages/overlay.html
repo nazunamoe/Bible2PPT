@@ -85,14 +85,20 @@ function applyStyle(s) {
   head.className = s.align;
 }
 
-// 긴 구절이 화면을 덮지 않도록 화면 높이의 45%에 들어갈 때까지 글자를 줄임
+// 긴 구절이 화면을 덮지 않도록 자막 상자의 높이를 화면의 45%로 제한
 // 배경 이미지를 쓰면 이미지 밖으로 나가지 않게 함
-function fit(size) {
+function maxHeight() {
   const { style, backgroundVersion } = state;
   let max = innerHeight * .45;
   if (backgroundVersion && style.backgroundMode !== 'none') {
     max = Math.min(max, innerHeight * style.backgroundHeight / 100 - style.bottomMargin);
   }
+  return max;
+}
+
+// 높이 제한에 들어갈 때까지 글자를 줄임
+function fit(size) {
+  const max = maxHeight();
   const min = Math.max(16, size * .45);
   box.style.fontSize = size + 'px';
   while (box.offsetHeight > max && size > min) {
@@ -118,13 +124,29 @@ function render() {
   });
   blocks.replaceChildren(...divs);
 
-  // 번역본마다 길이가 다르므로 따로 나누고, 먼저 끝난 번역본은 마지막 장을 계속 표시
+  // 번역본마다 길이가 다르므로 따로 나누고, 장 수가 적은 번역본은 전체 장에 고르게 걸쳐서 진행을 맞춤
   box.style.fontSize = style.fontSize + 'px';
-  const pages = divs.map(div => split(div, style.maxLines));
+  const lines = divs.map(splitLines);
+  const showPage = (pages, n) => {
+    const count = Math.max(1, ...pages.map(p => p.length));
+    divs.forEach((div, i) => div.replaceChildren(...pages[i][Math.floor(n * pages[i].length / count)]));
+  };
+  let maxLines = style.maxLines || Infinity;
+  let pages = lines.map(l => paginate(l, maxLines));
+  if (style.overflow === 'split') {
+    // 모든 번역본을 합친 높이가 들어갈 때까지 번역본마다 표시할 줄을 줄임
+    // 줄을 앞 장부터 채우므로 첫 장이 가장 높음
+    maxLines = Math.min(maxLines, Math.max(1, ...lines.map(l => l.length)));
+    for (; ; maxLines--) {
+      pages = lines.map(l => paginate(l, maxLines));
+      showPage(pages, 0);
+      if (maxLines <= 1 || box.offsetHeight <= maxHeight()) break;
+    }
+  }
   pageCount = Math.max(1, ...pages.map(p => p.length));
   page = state.page < 0 ? pageCount - 1 : Math.min(state.page, pageCount - 1);
-  divs.forEach((div, i) => div.replaceChildren(...pages[i][Math.min(page, pages[i].length - 1)]));
-  fit(style.fontSize);
+  showPage(pages, page);
+  if (style.overflow !== 'split') fit(style.fontSize);
   report();
 }
 
@@ -148,14 +170,11 @@ function words(block, showName) {
   return nodes;
 }
 
-// 최대 줄 수를 넘으면 여러 장으로 나눔. 마지막 장에 한 줄만 남지 않도록 줄을 고르게 나눔
-function split(div, maxLines) {
-  const nodes = [...div.childNodes];
-  if (!maxLines) return [nodes];
+function splitLines(div) {
   const height = parseFloat(getComputedStyle(div).fontSize) * .9;
   const lines = [];
   let top = -Infinity;
-  for (const node of nodes) {
+  for (const node of div.childNodes) {
     // offsetTop은 나타나는 효과로 움직이는 중에도 변하지 않음
     if (node.nodeType === Node.ELEMENT_NODE && node.offsetTop - top > height) {
       lines.push([]);
@@ -163,11 +182,16 @@ function split(div, maxLines) {
     }
     lines.at(-1)?.push(node);
   }
-  const pages = [];
-  for (let left = Math.ceil(lines.length / maxLines); left > 0; left--) {
-    pages.push(lines.splice(0, Math.ceil(lines.length / left)).flat());
+  return lines;
+}
+
+// 최대 줄 수를 넘으면 여러 장으로 나눔. 마지막 장에 한 줄만 남지 않도록 줄을 고르게 나눔
+function paginate(lines, maxLines) {
+  const rest = [...lines], pages = [];
+  for (let left = Math.max(1, Math.ceil(lines.length / maxLines)); left > 0; left--) {
+    pages.push(rest.splice(0, Math.ceil(rest.length / left)).flat());
   }
-  return pages.length ? pages : [nodes];
+  return pages;
 }
 
 // 조작 화면에서 다음 장으로 넘길 수 있도록 장 수를 알림

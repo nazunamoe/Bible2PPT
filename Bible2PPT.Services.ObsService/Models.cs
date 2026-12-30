@@ -60,6 +60,11 @@ public record OverlayStyle
     /// </summary>
     public int MaxLines { get; init; }
 
+    /// <summary>
+    /// 본문이 정해진 높이를 넘을 때: shrink(글자를 줄임), split(글자 크기를 유지하고 여러 장으로 나눔)
+    /// </summary>
+    public string Overflow { get; init; } = "shrink";
+
     public string BoxColor { get; init; } = "#000000";
     public int BoxOpacity { get; init; } = 65;
     public string Align { get; init; } = "center";
