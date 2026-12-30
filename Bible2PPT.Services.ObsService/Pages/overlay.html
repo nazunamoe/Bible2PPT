@@ -20,7 +20,8 @@
   /* 번역본 이름이 장절이나 본문과 겹치지 않도록 자리를 나눔 */
   #head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; margin-bottom: .14em; }
   #head.left { grid-template-columns: auto auto 1fr; }
-  .corner { font-size: .6em; opacity: .85; white-space: nowrap; }
+  .corner, .name { font-family: var(--name-font); font-size: var(--name-size); }
+  .corner { opacity: .85; white-space: nowrap; }
   #topLeft { text-align: left; }
   #topLeft:not(:empty) { padding-right: 1em; }
   #topRight { text-align: right; }
@@ -28,7 +29,7 @@
   #bottom { margin-top: .3em; }
   #bottom:empty { display: none; }
   .block + .block { margin-top: .35em; font-size: .8em; }
-  .name { font-size: .55em; opacity: .75; margin-left: .5em; }
+  .name { opacity: .75; margin-left: .5em; }
   sup { font-size: .55em; margin-right: .2em; opacity: .8; }
 </style>
 </head>
@@ -48,7 +49,7 @@ const topLeft = document.getElementById('topLeft');
 const topRight = document.getElementById('topRight');
 const bottom = document.getElementById('bottom');
 const background = document.getElementById('background');
-let shown = '', shownStyle = '', page = 0, pageCount = 1, reported = '', state = null, animations = [], ghost = null, backgroundVersion = 0;
+let shown = '', shownStyle = '', page = 0, pageCount = 1, lineCount = 0, reported = '', version = '', state = null, animations = [], ghost = null, backgroundVersion = 0;
 
 function el(tag, text, cls) {
   const e = document.createElement(tag);
@@ -71,13 +72,17 @@ function outline(width, color, fontSize) {
   return shadows.join(',') || 'none';
 }
 
+const fontStack = name => JSON.stringify(name) + ', "Malgun Gothic", "Noto Sans KR", sans-serif';
+
 function applyStyle(s) {
   const n = parseInt(s.boxColor.slice(1), 16);
-  box.style.fontFamily = JSON.stringify(s.fontFamily) + ', "Malgun Gothic", "Noto Sans KR", sans-serif';
+  box.style.fontFamily = fontStack(s.fontFamily);
+  reference.style.fontFamily = fontStack(s.referenceFont || s.fontFamily);
+  box.style.setProperty('--name-font', fontStack(s.bibleNameFont || s.fontFamily));
+  box.style.setProperty('--name-size', s.bibleNameSize / s.fontSize + 'em');
   box.style.color = s.textColor;
   box.style.textShadow = outline(s.outlineWidth, s.outlineColor, s.fontSize);
   box.style.textAlign = s.align;
-  box.style.bottom = s.bottomMargin + 'px';
   box.style.backgroundColor = `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${s.boxOpacity / 100})`;
   reference.style.color = s.referenceColor;
   // 긴 구절의 글자가 줄어들면 장절도 같은 비율로 줄어듦
@@ -88,12 +93,25 @@ function applyStyle(s) {
 // 긴 구절이 화면을 덮지 않도록 자막 상자의 높이를 화면의 45%로 제한
 // 배경 이미지를 쓰면 이미지 밖으로 나가지 않게 함
 function maxHeight() {
+  const { style } = state, area = areaHeight();
+  const margin = { top: style.topMargin, bottom: style.bottomMargin }[style.verticalAlign] ?? 0;
+  return Math.min(innerHeight * .45, area - margin);
+}
+
+// 자막을 정렬하는 영역의 높이. 영역은 항상 화면 맨 아래에서 끝남
+function areaHeight() {
   const { style, backgroundVersion } = state;
-  let max = innerHeight * .45;
-  if (backgroundVersion && style.backgroundMode !== 'none') {
-    max = Math.min(max, innerHeight * style.backgroundHeight / 100 - style.bottomMargin);
-  }
-  return max;
+  return backgroundVersion && style.backgroundMode !== 'none' ? innerHeight * style.backgroundHeight / 100 : innerHeight;
+}
+
+// 상자의 높이가 정해진 뒤에 세로 위치를 정함
+function place() {
+  const { style } = state, area = areaHeight(), top = innerHeight - area;
+  const y = style.verticalAlign === 'top' ? top + style.topMargin
+    : style.verticalAlign === 'middle' ? top + (area - box.offsetHeight) / 2
+    : null;
+  box.style.top = y === null ? 'auto' : y + 'px';
+  box.style.bottom = y === null ? style.bottomMargin + 'px' : 'auto';
 }
 
 // 높이 제한에 들어갈 때까지 글자를 줄임
@@ -108,6 +126,17 @@ function fit(size) {
 }
 
 function render() {
+  const { showPage, count } = layout();
+  pageCount = count;
+  page = state.page < 0 ? pageCount - 1 : Math.min(state.page, pageCount - 1);
+  showPage(page);
+  if (state.style.overflow !== 'split') fit(state.style.fontSize);
+  place();
+  report();
+}
+
+// 본문을 채우고 장으로 나눔
+function layout() {
   const { content, style } = state;
   applyStyle(style);
   reference.textContent = content.reference;
@@ -127,27 +156,39 @@ function render() {
   // 번역본마다 길이가 다르므로 따로 나누고, 장 수가 적은 번역본은 전체 장에 고르게 걸쳐서 진행을 맞춤
   box.style.fontSize = style.fontSize + 'px';
   const lines = divs.map(splitLines);
-  const showPage = (pages, n) => {
-    const count = Math.max(1, ...pages.map(p => p.length));
+  let pages;
+  const pageTotal = () => Math.max(1, ...pages.map(p => p.length));
+  const showPage = n => {
+    const count = pageTotal();
     divs.forEach((div, i) => div.replaceChildren(...pages[i][Math.floor(n * pages[i].length / count)]));
   };
   let maxLines = style.maxLines || Infinity;
-  let pages = lines.map(l => paginate(l, maxLines));
+  pages = lines.map(l => paginate(l, maxLines));
+  lineCount = Math.max(0, ...lines.map(l => l.length));
   if (style.overflow === 'split') {
     // 모든 번역본을 합친 높이가 들어갈 때까지 번역본마다 표시할 줄을 줄임
     // 줄을 앞 장부터 채우므로 첫 장이 가장 높음
     maxLines = Math.min(maxLines, Math.max(1, ...lines.map(l => l.length)));
     for (; ; maxLines--) {
       pages = lines.map(l => paginate(l, maxLines));
-      showPage(pages, 0);
+      showPage(0);
       if (maxLines <= 1 || box.offsetHeight <= maxHeight()) break;
     }
   }
-  pageCount = Math.max(1, ...pages.map(p => p.length));
-  page = state.page < 0 ? pageCount - 1 : Math.min(state.page, pageCount - 1);
-  showPage(pages, page);
-  if (style.overflow !== 'split') fit(style.fontSize);
-  report();
+  return { showPage, count: pageTotal() };
+}
+
+// 조작 화면의 목록에서 이 페이지를 숨긴 틀로 열고 호출해서 각 장의 본문을 얻음
+function measure(content, style, hasBackground) {
+  state = { content, style, backgroundVersion: hasBackground ? 1 : 0, page: 0 };
+  const { showPage, count } = layout();
+  return Array.from({ length: count }, (_, n) => {
+    showPage(n);
+    return [...blocks.children].map(div => {
+      div.querySelectorAll('sup, .name').forEach(e => e.remove());
+      return div.textContent.trim();
+    });
+  });
 }
 
 // 줄이 바뀌는 위치를 잴 수 있도록 단어마다 요소를 만듦
@@ -197,13 +238,15 @@ function paginate(lines, maxLines) {
 // 조작 화면에서 다음 장으로 넘길 수 있도록 장 수를 알림
 function report() {
   const { contentId } = state;
-  if (state.page >= 0 && state.page < pageCount && state.pageCount === pageCount) return;
+  const size = { width: innerWidth, height: innerHeight, boxWidth: box.offsetWidth };
+  if (state.page >= 0 && state.page < pageCount && state.pageCount === pageCount && state.lineCount === lineCount
+    && JSON.stringify(state.size) === JSON.stringify(size)) return;
   // 크기가 다른 자막 화면이 여러 개일 때 서로 계속 고치지 않도록 같은 내용은 한 번만 알림
-  const key = [contentId, pageCount, JSON.stringify(state.style)].join('|');
+  const key = [contentId, pageCount, lineCount, JSON.stringify(size), JSON.stringify(state.style)].join('|');
   if (key === reported) return;
   reported = key;
   fetch('/api/page-count', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contentId, count: pageCount }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contentId, count: pageCount, lines: lineCount, size }),
   }).catch(() => { reported = ''; });
 }
 
@@ -288,12 +331,16 @@ function change() {
 }
 
 function update(next) {
+  // 프로그램이 업데이트되면 열려 있던 자막 화면도 새 버전으로 바꿈
+  if (version && next.version !== version) { location.reload(); return; }
+  version = next.version;
   state = next;
   updateBackground();
   if (!next.visible || !next.content) {
     toggle(box, false, next.style.hideEffect);
     stopTransition();
     shown = '';
+    report();
     return;
   }
   const key = JSON.stringify(next.content);
@@ -314,8 +361,10 @@ function update(next) {
   toggle(box, true, next.style.showEffect);
 }
 
-new EventSource('/api/events').onmessage = e => update(JSON.parse(e.data));
-addEventListener('resize', () => { if (shown) render(); });
+if (location.search !== '?measure') {
+  new EventSource('/api/events?client=overlay').onmessage = e => update(JSON.parse(e.data));
+  addEventListener('resize', () => { if (shown) render(); else if (state) report(); });
+}
 </script>
 </body>
 </html>

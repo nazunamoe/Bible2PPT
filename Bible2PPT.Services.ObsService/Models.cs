@@ -38,7 +38,26 @@ public record OverlayVerse(int Number, string Text);
 
 public record OverlayStyle
 {
+    /// <summary>
+    /// 본문 글꼴
+    /// </summary>
     public string FontFamily { get; init; } = "Malgun Gothic";
+
+    /// <summary>
+    /// 장절 글꼴. 비어 있으면 본문과 같음
+    /// </summary>
+    public string ReferenceFont { get; init; } = "";
+
+    /// <summary>
+    /// 번역본 이름 글꼴. 비어 있으면 본문과 같음
+    /// </summary>
+    public string BibleNameFont { get; init; } = "";
+
+    /// <summary>
+    /// 번역본 이름 글자 크기(px). 이 설정이 없던 버전의 설정 파일은 0이며 <see cref="Upgrade"/>에서 채움
+    /// </summary>
+    public int BibleNameSize { get; init; }
+
     public int FontSize { get; init; } = 48;
 
     /// <summary>
@@ -68,6 +87,20 @@ public record OverlayStyle
     public string BoxColor { get; init; } = "#000000";
     public int BoxOpacity { get; init; } = 65;
     public string Align { get; init; } = "center";
+
+    /// <summary>
+    /// 세로 정렬: top, middle, bottom. 배경 이미지를 쓰면 이미지 안에서, 아니면 화면 전체에서 정렬
+    /// </summary>
+    public string VerticalAlign { get; init; } = "bottom";
+
+    /// <summary>
+    /// 상단 정렬일 때의 여백(px)
+    /// </summary>
+    public int TopMargin { get; init; } = 60;
+
+    /// <summary>
+    /// 하단 정렬일 때의 여백(px)
+    /// </summary>
     public int BottomMargin { get; init; } = 60;
 
     /// <summary>
@@ -121,6 +154,7 @@ public record OverlayStyle
     public OverlayStyle Upgrade() => this with
     {
         ReferenceSize = ReferenceSize > 0 ? ReferenceSize : (int)Math.Round(FontSize * 0.68),
+        BibleNameSize = BibleNameSize > 0 ? BibleNameSize : (int)Math.Round(FontSize * 0.6),
         BibleNamePosition = BibleNamePosition is { Length: > 0 } ? BibleNamePosition : ShowBibleName ? "inline" : "none",
     };
 }
@@ -142,9 +176,32 @@ public record OverlayState(bool Visible, OverlayContent? Content, OverlayStyle S
     /// 줄 바꿈 위치는 자막 화면만 알 수 있으므로 자막 화면이 계산해서 알려준 값
     /// </summary>
     public int PageCount { get; init; } = 1;
+
+    /// <summary>
+    /// 나누기 전 본문의 줄 수 (번역본이 여러 개면 가장 긴 것). 자막 화면이 알려준 값
+    /// </summary>
+    public int LineCount { get; init; }
+
+    /// <summary>
+    /// 조작 화면이 자막 화면과 같은 위치에서 줄을 나눌 수 있도록 자막 화면이 알려준 크기
+    /// </summary>
+    public OverlaySize Size { get; init; } = new(1920, 1080, 0);
+
+    /// <summary>
+    /// 연결된 자막 화면의 수
+    /// </summary>
+    public int Overlays { get; init; }
+
+    /// <summary>
+    /// 프로그램을 업데이트하면 달라지는 값. 열려 있던 페이지가 새로 고침할 때를 알 수 있음
+    /// </summary>
+    public string Version { get; } = typeof(OverlayState).Assembly.ManifestModule.ModuleVersionId.ToString("N");
 }
+
+/// <param name="BoxWidth">자막 상자의 너비. 모르면 0</param>
+public record OverlaySize(int Width, int Height, int BoxWidth);
 
 /// <param name="Step">다음 장은 1, 이전 장은 -1</param>
 public record PageStep(int Step);
 
-public record PageReport(long ContentId, int Count);
+public record PageReport(long ContentId, int Count, int Lines, OverlaySize Size);

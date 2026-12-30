@@ -161,9 +161,10 @@ public sealed class ObsOverlayServer : IDisposable
                 break;
             case ("POST", "/api/show"):
                 var content = await ReadJsonAsync<OverlayContent>(request).ConfigureAwait(false);
-                // 이전 구절로 돌아갈 때는 마지막 장부터 보여줌
-                var firstPage = request.Url.Query == "?page=last" ? -1 : 0;
-                Update(state => state with { Visible = true, Content = content, ContentId = state.ContentId + 1, Page = firstPage, PageCount = 1 });
+                // 이전 구절로 돌아갈 때는 마지막 장부터, 목록에서 장을 고르면 그 장부터 보여줌
+                var pageQuery = request.Url.Query.Replace("?page=", "");
+                var firstPage = pageQuery == "last" ? -1 : int.TryParse(pageQuery, out var number) ? Math.Max(0, number) : 0;
+                Update(state => state with { Visible = true, Content = content, ContentId = state.ContentId + 1, Page = firstPage, PageCount = 1, LineCount = 0 });
                 await WriteJsonAsync(context, 200, new { }).ConfigureAwait(false);
                 break;
             case ("POST", "/api/page"):
@@ -176,12 +177,12 @@ public sealed class ObsOverlayServer : IDisposable
                 Update(state =>
                 {
                     // 그사이 다른 구절로 바뀌었으면 무시
-                    if (report.ContentId != state.ContentId || report.Count < 1)
+                    if (report.ContentId != state.ContentId || report.Count < 1 || report.Size is null)
                     {
                         return state;
                     }
                     var page = state.Page < 0 ? report.Count - 1 : Math.Min(state.Page, report.Count - 1);
-                    return state with { PageCount = report.Count, Page = page };
+                    return state with { PageCount = report.Count, Page = page, LineCount = report.Lines, Size = report.Size };
                 });
                 await WriteJsonAsync(context, 200, new { }).ConfigureAwait(false);
                 break;
@@ -281,6 +282,11 @@ public sealed class ObsOverlayServer : IDisposable
             // 나중에 켜진 자막 화면도 현재 상태를 바로 표시
             channel.Writer.TryWrite(JsonSerializer.Serialize(_state, JsonOptions));
         }
+        var isOverlay = context.Request.Url!.Query == "?client=overlay";
+        if (isOverlay)
+        {
+            Update(state => state with { Overlays = state.Overlays + 1 });
+        }
 
         try
         {
@@ -319,6 +325,10 @@ public sealed class ObsOverlayServer : IDisposable
                 _subscribers.Remove(channel);
             }
             channel.Writer.TryComplete();
+            if (isOverlay)
+            {
+                Update(state => state with { Overlays = state.Overlays - 1 });
+            }
         }
     }
 

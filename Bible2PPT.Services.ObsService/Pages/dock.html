@@ -21,6 +21,9 @@
   button:disabled { opacity: .45; cursor: default; }
   .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   #message { padding: 0 10px 6px; color: var(--error); white-space: pre-line; }
+  #warning { padding: 0 10px 6px; color: var(--error); }
+  #note { grid-column: 1 / -1; margin: 0; color: var(--dim); font-size: 12px; }
+  #ruler { position: fixed; right: 100%; bottom: 100%; border: 0; visibility: hidden; }
   #message:empty { display: none; }
   #list { flex: 1; overflow-y: auto; padding: 0 8px 8px; }
   #list h2 { font-size: 13px; margin: 10px 2px 4px; color: var(--dim); }
@@ -29,6 +32,7 @@
   .verse.selected { background: var(--panel); }
   .verse.cursor { border-color: var(--accent); }
   .verse.live { border-color: var(--live); background: var(--live-bg); }
+  .verse .part { font-weight: 400; font-size: 12px; margin-left: 3px; }
   .verse small { display: block; color: var(--dim); }
   [hidden] { display: none !important; }
   .tabs { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 6px; }
@@ -52,7 +56,7 @@
   .settings-open :is(#search, #add, #bibles, #checks, #list) { display: none; }
   #settings h2 { font-size: 13px; margin: 14px 0 6px; padding-bottom: 3px; color: var(--dim); border-bottom: 1px solid var(--line); }
   .fields { display: grid; grid-template-columns: 84px 1fr; gap: 6px 10px; align-items: center; }
-  #heightRow { display: contents; }
+  #heightRow, .pair { display: contents; }
   .percent { display: flex; flex: 1; gap: 6px; align-items: center; min-width: 0; }
   .percent input[type=range] { flex: 1; padding: 0; }
   .percent input[type=number] { width: 62px; }
@@ -82,31 +86,48 @@
   </div>
 </header>
 <div id="message" role="alert"></div>
+<div id="warning" role="alert" hidden>OBS의 자막 화면이 연결되지 않았거나 이전 버전입니다. OBS 소스 목록에서 자막 브라우저 소스를 고르고 새로 고침을 누르세요.</div>
 <div class="row" id="checks" hidden>
   <label><input type="checkbox" id="checkAll">전체 선택</label>
   <button type="button" id="removeChecked" disabled>선택 삭제</button>
 </div>
 <div id="list"></div>
 <section id="settings" aria-label="설정">
-  <h2>글자</h2>
+  <h2>본문</h2>
   <div class="fields">
-    <label for="fontFamily">글꼴</label><select id="fontFamily"></select>
-    <label for="fontSize">본문 크기</label><input id="fontSize" type="number" min="16" max="160">
+    <label for="fontFamily">글꼴</label><select id="fontFamily" data-font></select>
+    <label for="fontSize">크기</label><input id="fontSize" type="number" min="16" max="160">
+    <label for="textColor">색</label><input id="textColor" type="color">
     <label for="maxLines">최대 줄 수</label><select id="maxLines" data-number title="넘는 구절은 여러 장으로 나눔"><option value="0">제한 없음</option><option value="1">1줄</option><option value="2">2줄</option><option value="3">3줄</option><option value="4">4줄</option><option value="5">5줄</option><option value="6">6줄</option><option value="7">7줄</option><option value="8">8줄</option></select>
     <label for="overflow">넘칠 때</label><select id="overflow" title="본문이 정해진 높이를 넘을 때"><option value="shrink">글자 줄이기</option><option value="split">여러 장으로 나누기</option></select>
-    <label for="textColor">본문 색</label><input id="textColor" type="color">
-    <label for="referenceSize">장절 크기</label><input id="referenceSize" type="number" min="10" max="160">
-    <label for="referenceColor">장절 색</label><input id="referenceColor" type="color">
-    <label for="outlineWidth">외곽선 두께</label><input id="outlineWidth" type="number" min="0" max="12" title="0이면 외곽선 없음">
-    <label for="outlineColor">외곽선 색</label><input id="outlineColor" type="color">
+    <label for="splitList">목록 표시</label><select id="splitList" data-local><option value="1">방송처럼 나눠서</option><option value="0">절 전체</option></select>
+    <p id="note"></p>
+  </div>
+  <h2>장절</h2>
+  <div class="fields">
+    <label for="referenceFont">글꼴</label><select id="referenceFont" data-font></select>
+    <label for="referenceSize">크기</label><input id="referenceSize" type="number" min="10" max="160">
+    <label for="referenceColor">색</label><input id="referenceColor" type="color">
+  </div>
+  <h2>번역본 이름</h2>
+  <div class="fields">
+    <label for="bibleNamePosition">위치</label><select id="bibleNamePosition"><option value="none">표시 안 함</option><option value="top-left">상단 좌측</option><option value="top-right">상단 우측</option><option value="bottom-left">하단 좌측</option><option value="bottom-right">하단 우측</option><option value="inline">본문 바로 뒤</option></select>
+    <label for="bibleNameFont">글꼴</label><select id="bibleNameFont" data-font></select>
+    <label for="bibleNameSize">크기</label><input id="bibleNameSize" type="number" min="10" max="160">
+  </div>
+  <h2>글자 외곽선</h2>
+  <div class="fields">
+    <label for="outlineWidth">두께</label><input id="outlineWidth" type="number" min="0" max="12" title="0이면 외곽선 없음">
+    <label for="outlineColor">색</label><input id="outlineColor" type="color">
   </div>
   <h2>자막 상자</h2>
   <div class="fields">
-    <label for="align">정렬</label><select id="align"><option value="left">왼쪽</option><option value="center">가운데</option></select>
-    <label for="bottomMargin">아래 여백</label><input id="bottomMargin" type="number" min="0" max="800">
+    <label for="align">가로 정렬</label><select id="align"><option value="left">왼쪽</option><option value="center">가운데</option></select>
+    <label for="verticalAlign">세로 정렬</label><select id="verticalAlign"><option value="top">상단</option><option value="middle">가운데</option><option value="bottom">하단</option></select>
+    <div class="pair" id="topRow"><label for="topMargin">상단 여백</label><input id="topMargin" type="number" min="0" max="800"></div>
+    <div class="pair" id="bottomRow"><label for="bottomMargin">하단 여백</label><input id="bottomMargin" type="number" min="0" max="800"></div>
     <label for="boxColor">상자 색</label><input id="boxColor" type="color">
     <label for="boxOpacity">상자 진하기</label><div class="percent"><input type="range" data-for="boxOpacity" aria-label="상자 진하기 막대" min="0" max="100"><input id="boxOpacity" type="number" min="0" max="100"><span>%</span></div>
-    <label for="bibleNamePosition">번역본 이름</label><select id="bibleNamePosition"><option value="none">표시 안 함</option><option value="top-left">상단 좌측</option><option value="top-right">상단 우측</option><option value="bottom-left">하단 좌측</option><option value="bottom-right">하단 우측</option><option value="inline">본문 바로 뒤</option></select>
   </div>
   <h2>배경 이미지</h2>
   <div class="fields">
@@ -139,6 +160,7 @@
     <button id="next" aria-label="다음 구절" disabled>다음 ▶</button>
   </div>
 </footer>
+<iframe id="ruler" src="/overlay?measure" title="줄 계산용" aria-hidden="true" tabindex="-1"></iframe>
 <script>
 const $ = id => document.getElementById(id);
 const store = {
@@ -373,7 +395,7 @@ function renderItems() {
       e.textContent = `${item.error} 제목을 누르면 다시 찾습니다.`;
       card.append(e);
     }
-    verses.forEach((v, i) => { if (v.item === item) card.append(verseButton(v, i)); });
+    verses.forEach((v, i) => { if (v.item === item) card.append(...verseButtons(v, i)); });
     return card;
   });
   $('list').replaceChildren(...nodes);
@@ -402,10 +424,11 @@ function contentAt(start) {
   };
 }
 
-async function show(start, last = false) {
+// page는 띄울 장의 번호 또는 'last'
+async function show(start, page = 0) {
   if (!verses[start]) return;
   cursor = start;
-  try { await api('/api/show' + (last ? '?page=last' : ''), contentAt(start)); $('message').textContent = ''; } catch (e) { fail(e); }
+  try { await api('/api/show' + (page ? `?page=${page}` : ''), contentAt(start)); $('message').textContent = ''; } catch (e) { fail(e); }
   mark();
 }
 
@@ -421,19 +444,66 @@ function step(dir) {
   }
   // 앞 화면의 첫 절: 현재 절 바로 앞에서 끝나는 가장 긴 묶음
   for (let i = Math.max(0, cursor - $('group').value); i < cursor; i++) {
-    if (groupAt(i).at(-1) === cursor - 1) return show(i, liveIndexes.length > 0);
+    if (groupAt(i).at(-1) === cursor - 1) return show(i, liveIndexes.length > 0 ? 'last' : 0);
   }
 }
 
-function verseButton(v, i) {
+/* 목록에서도 방송 화면과 같은 위치에서 장을 나눠 보여줌 */
+const pieceCache = new Map();
+let layoutKey = '';
+
+// 줄 나누기에 영향을 주는 설정만 모음
+function currentLayout() {
+  const { style: s, size, backgroundVersion } = state;
+  return JSON.stringify([s.fontFamily, s.fontSize, s.referenceFont, s.referenceSize, s.bibleNameFont, s.bibleNameSize, s.maxLines, s.overflow, s.bibleNamePosition, s.align,
+    s.verticalAlign, s.topMargin, s.bottomMargin, s.backgroundMode, s.backgroundHeight, !!backgroundVersion, size]);
+}
+
+function piecesAt(i) {
+  // 여러 절을 묶어 띄우면 어느 절부터 띄우는지에 따라 나뉘는 위치가 달라지므로 한 절씩 띄울 때만 나눔
+  if (!state || $('splitList').value === '0' || $('group').value !== '1') return null;
+  if (!state.style.maxLines && state.style.overflow !== 'split') return null;
+  const ruler = $('ruler'), measure = ruler.contentWindow?.measure;
+  if (!measure) return null;
+  const { width, height, boxWidth } = state.size;
+  ruler.style.width = width + 'px';
+  ruler.style.height = height + 'px';
+  // 자막 화면에만 적용한 사용자 지정 CSS로 상자 너비를 바꾼 경우도 맞춤
+  const box = ruler.contentDocument.getElementById('box');
+  box.style.right = boxWidth ? 'auto' : '';
+  box.style.width = boxWidth ? boxWidth + 'px' : '';
+  const content = contentAt(i), key = JSON.stringify(content);
+  if (!pieceCache.has(key)) pieceCache.set(key, measure(content, state.style, !!state.backgroundVersion));
+  const pieces = pieceCache.get(key);
+  return pieces.length > 1 ? pieces : null;
+}
+
+function verseButtons(v, i) {
+  const pieces = piecesAt(i);
+  if (!pieces) return [verseButton(v, i)];
+  // 없는 절이 있는 번역본은 방송 내용에서 빠지므로 원래 순서로 되돌림
+  return pieces.map((texts, page) => {
+    let n = 0;
+    return verseButton({ ...v, texts: v.texts.map(t => t ? texts[n++] : t) }, i, page, pieces.length);
+  });
+}
+
+function verseButton(v, i, page = 0, count = 1) {
   const b = document.createElement('button');
   b.className = 'verse' + (v.selected && tab === 'search' ? ' selected' : '');
   b.dataset.index = i;
   const n = document.createElement('b');
   n.textContent = v.number;
+  if (count > 1) {
+    b.dataset.page = page;
+    const part = document.createElement('span');
+    part.className = 'part';
+    part.textContent = `(${page + 1}/${count})`;
+    n.append(part);
+  }
   b.append(n, v.texts[0] ?? '(이 번역본에 없는 절)');
   if (v.texts[1]) { const s = document.createElement('small'); s.textContent = v.texts[1]; b.append(s); }
-  b.onclick = () => show(i);
+  b.onclick = () => show(i, page);
   return b;
 }
 
@@ -462,7 +532,7 @@ function renderSearch() {
   verses.forEach((v, i) => {
     const h = `${v.book} ${v.chapter}장`;
     if (h !== heading) { const e = document.createElement('h2'); e.textContent = heading = h; nodes.push(e); }
-    nodes.push(verseButton(v, i));
+    nodes.push(...verseButtons(v, i));
   });
   $('list').replaceChildren(...nodes);
 }
@@ -471,9 +541,11 @@ function mark() {
   liveIndexes = [];
   if (liveKey && verses[cursor] && JSON.stringify(contentAt(cursor)) === liveKey) liveIndexes = groupAt(cursor);
   for (const b of $('list').querySelectorAll('.verse')) {
-    const i = +b.dataset.index;
-    b.classList.toggle('cursor', i === cursor);
-    b.classList.toggle('live', liveIndexes.includes(i));
+    const i = +b.dataset.index, live = liveIndexes.includes(i);
+    // 나눠서 보여주는 절은 방송 중인 장만 표시
+    const current = !('page' in b.dataset) || +b.dataset.page === (live ? Math.max(0, state.page) : 0);
+    b.classList.toggle('cursor', i === cursor && current);
+    b.classList.toggle('live', live && current);
   }
   $('list').querySelector('.cursor')?.scrollIntoView({ block: 'nearest' });
   $('show').disabled = !verses.length;
@@ -497,24 +569,38 @@ async function loadFonts() {
     g.append(...fonts.filter(f => f.hangul === hangul).map(f => new Option(f.label, f.name)));
     return g;
   };
-  $('fontFamily').replaceChildren(...[group('한글 글꼴', true), group('한글이 없는 글꼴', false)].filter(g => g.children.length));
-  if (state) selectFont(state.style.fontFamily);
+  for (const select of fontSelects) {
+    select.replaceChildren(...[group('한글 글꼴', true), group('한글이 없는 글꼴', false)].filter(g => g.children.length));
+    if (select.id !== 'fontFamily') select.prepend(new Option('본문과 같게', ''));
+    if (state) selectFont(select, state.style[select.id]);
+  }
 }
 
-function selectFont(name) {
+const fontSelects = [...document.querySelectorAll('[data-font]')];
+function selectFont(select, name) {
   const same = s => s.toLowerCase() === name.toLowerCase();
   // 이전 버전에서 글꼴 이름을 한글로 적어 둔 경우도 찾음
   const font = fonts.find(f => same(f.name) || same(f.label));
-  $('fontFamily').querySelector('[data-missing]')?.remove();
-  if (!font) {
-    const o = new Option(fonts.length ? `${name} (설치되지 않음)` : name, name);
+  select.querySelector('[data-missing]')?.remove();
+  if (!font && (name || !fonts.length)) {
+    const o = new Option(!name ? '본문과 같게' : fonts.length ? `${name} (설치되지 않음)` : name, name);
     o.dataset.missing = '';
-    $('fontFamily').prepend(o);
+    select.prepend(o);
   }
-  $('fontFamily').value = font?.name ?? name;
+  select.value = font?.name ?? name;
 }
 
-const styleInputs = [...$('settings').querySelectorAll('input[id]:not([type=file]), select')];
+const styleInputs = [...$('settings').querySelectorAll('input[id]:not([type=file]), select:not([data-local])')];
+
+function refreshList() {
+  if (!state) return;
+  layoutKey = currentLayout();
+  pieceCache.clear();
+  render();
+}
+$('ruler').onload = refreshList;
+$('splitList').value = store.get('splitList') ?? '1';
+$('splitList').onchange = () => { store.set('splitList', $('splitList').value); refreshList(); };
 
 // 백분율은 막대로도, 숫자로도 바꿀 수 있음
 const ranges = [...document.querySelectorAll('[data-for]')];
@@ -526,21 +612,31 @@ for (const r of ranges) {
 }
 
 const events = new EventSource('/api/events');
+let version = '';
 let hadConnection = false;
 events.onmessage = e => {
-  state = JSON.parse(e.data);
+  const next = JSON.parse(e.data);
+  if (version && next.version !== version) { location.reload(); return; }
+  version = next.version;
+  state = next;
   liveKey = state.visible && state.content ? JSON.stringify(state.content) : '';
   renderStatus();
-  mark();
+  if (currentLayout() !== layoutKey) refreshList(); else mark();
+  $('warning').hidden = !(state.visible && state.content && !state.overlays);
+  $('note').textContent = state.visible && state.content && state.lineCount
+    ? `지금 방송 중인 본문은 ${state.lineCount}줄이고 ${state.pageCount > 1 ? state.pageCount + '장으로 나눴습니다.' : '나누지 않았습니다.'}`
+    : '구절을 띄우면 본문이 몇 줄인지 여기에 나옵니다.';
   $('clear').hidden = !state.backgroundVersion;
   $('pick').textContent = state.backgroundVersion ? '이미지 변경' : '이미지 선택';
   $('transitionTime').disabled = state.style.transition === 'none';
   $('showHideTime').disabled = state.style.showEffect === 'none' && state.style.hideEffect === 'none';
   for (const input of styleInputs) {
     if (input === document.activeElement) continue;
-    if (input.id === 'fontFamily') selectFont(state.style.fontFamily);
+    if ('font' in input.dataset) selectFont(input, state.style[input.id]);
     else input.value = state.style[input.id];
   }
+  $('topRow').hidden = state.style.verticalAlign !== 'top';
+  $('bottomRow').hidden = state.style.verticalAlign !== 'bottom';
   $('heightRow').hidden = state.style.backgroundMode === 'none';
   for (const r of ranges) if (r !== document.activeElement) r.value = state.style[r.dataset.for];
 };
@@ -620,7 +716,7 @@ $('hide').onclick = () => api('/api/hide', {}).catch(fail);
 $('prev').onclick = () => step(-1);
 $('next').onclick = () => step(1);
 $('group').value = store.get('group') ?? '1';
-$('group').onchange = () => { store.set('group', $('group').value); mark(); };
+$('group').onchange = () => { store.set('group', $('group').value); render(); };
 function setTheme(light) {
   document.documentElement.classList.toggle('light', light);
   $('theme').textContent = light ? '🌙' : '☀️';
