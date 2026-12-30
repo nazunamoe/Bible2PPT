@@ -36,6 +36,9 @@
   #quotes { flex: 1; resize: vertical; height: 58px; min-height: 36px; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; }
   .item { border: 1px solid var(--line); border-radius: 6px; margin-top: 8px; padding: 4px; }
   .item .row { gap: 3px; }
+  #checks { padding: 0 10px 2px; }
+  #checks label { flex: 1; display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  input[type=checkbox] { width: 17px; height: 17px; margin: 0 2px; accent-color: var(--accent); flex: none; cursor: pointer; }
   .item .title { flex: 1; text-align: left; white-space: normal; font-weight: 700; background: none; border-color: transparent; padding: 4px; }
   .item .tool { padding: 2px 7px; color: var(--dim); background: none; }
   .item .error { color: var(--error); margin: 2px 4px 4px; }
@@ -46,7 +49,7 @@
   /* 설정을 열면 찾기와 목록 자리에 설정이 나오고, 아래 조작 버튼은 계속 쓸 수 있음 */
   #settings { display: none; flex: 1; overflow-y: auto; padding: 0 10px 12px; }
   .settings-open #settings { display: block; }
-  .settings-open :is(#search, #add, #bibles, #list) { display: none; }
+  .settings-open :is(#search, #add, #bibles, #checks, #list) { display: none; }
   #settings h2 { font-size: 13px; margin: 14px 0 6px; padding-bottom: 3px; color: var(--dim); border-bottom: 1px solid var(--line); }
   .fields { display: grid; grid-template-columns: 84px 1fr; gap: 6px 10px; align-items: center; }
   #heightRow { display: contents; }
@@ -79,6 +82,10 @@
   </div>
 </header>
 <div id="message" role="alert"></div>
+<div class="row" id="checks" hidden>
+  <label><input type="checkbox" id="checkAll">전체 선택</label>
+  <button type="button" id="removeChecked" disabled>선택 삭제</button>
+</div>
 <div id="list"></div>
 <section id="settings" aria-label="설정">
   <h2>글자</h2>
@@ -235,7 +242,7 @@ function selectTab(name) {
 }
 
 /* 인용 목록: 입력한 구절만 저장하고 본문은 고른 성경으로 다시 찾는다. */
-let items = [];      // { q, passages?, error? }
+let items = [];      // { q, passages?, error?, checked? }
 let itemsLoad = 0;
 try {
   const list = JSON.parse(store.get('quotes') ?? '[]');
@@ -257,11 +264,13 @@ async function fill(item) {
 
 async function loadItems() {
   const id = ++itemsLoad;
-  const next = items.map(({ q }) => ({ q }));
+  const next = items.map(({ q, checked }) => ({ q, checked }));
   for (const item of next) {
     await fill(item);
     if (id !== itemsLoad) return;   // 불러오는 동안 성경이나 목록이 바뀜
   }
+  // 불러오는 동안 바꾼 선택을 유지
+  next.forEach((item, i) => { item.checked = items[i].checked; });
   items = next;
   updateItems();
 }
@@ -315,6 +324,16 @@ function moveItem(index, dir) {
   updateItems();
 }
 
+// 목록을 다시 그리지 않고 선택 상태만 표시
+function renderChecks() {
+  const count = items.filter(i => i.checked).length;
+  $('checks').hidden = tab !== 'list' || !items.length;
+  $('checkAll').checked = count > 0 && count === items.length;
+  $('checkAll').indeterminate = count > 0 && count < items.length;
+  $('removeChecked').disabled = !count;
+  $('removeChecked').textContent = count ? `선택 삭제 (${count})` : '선택 삭제';
+}
+
 const range = (a, z) => `${a.chapter}:${a.number}` + (a === z ? '' : a.chapter === z.chapter ? `-${z.number}` : `-${z.chapter}:${z.number}`);
 
 function renderItems() {
@@ -336,7 +355,12 @@ function renderItems() {
     title.textContent = passages.map(p => `${p.book} ${range(p.verses[0], p.verses.at(-1))}`).join(', ') || item.q;
     const first = verses.findIndex(v => v.item === item);
     title.onclick = () => first < 0 ? loadItems() : show(first);
-    row.append(title,
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.checked = !!item.checked;
+    check.setAttribute('aria-label', `${title.textContent} 선택`);
+    check.onchange = () => { item.checked = check.checked; renderChecks(); };
+    row.append(check, title,
       tool('▲', '위로', () => moveItem(index, -1), index === 0),
       tool('▼', '아래로', () => moveItem(index, 1), index === items.length - 1),
       tool('✕', '목록에서 빼기', () => moveItem(index, 0)));
@@ -422,6 +446,7 @@ function render() {
     p.textContent = HINTS[tab];
     $('list').replaceChildren(p);
   }
+  renderChecks();
   mark();
 }
 
@@ -563,6 +588,15 @@ $('keep').onclick = async () => {
     $('keep').textContent = '추가됨';
     setTimeout(() => { $('keep').textContent = '＋목록'; }, 1200);
   }
+};
+$('checkAll').onchange = () => {
+  for (const item of items) item.checked = $('checkAll').checked;
+  render();
+};
+$('removeChecked').onclick = () => {
+  itemsLoad++;
+  items = items.filter(i => !i.checked);
+  updateItems();
 };
 $('add').onsubmit = async e => {
   e.preventDefault();
